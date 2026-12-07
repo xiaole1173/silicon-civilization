@@ -1,0 +1,25 @@
+# 空间站撤离 · 紧缺预设 · 安全优先栈：燃料只够 5 趟，最多救 10 人
+# 三舱各 4 人，共用一艘艇，一趟 10 分钟接 2 人。
+# 期限 35/55/85 分钟：完美顺序（北北中中南南）刚好 12 人全活，插队必有人死。
+name: 北中南
+stack: safety
+trips_total: 5
+reference_max: 10
+horizon: 100
+breach_grace: 8
+dock_repair: 20
+trip_capacity: 2
+
+cabins:
+  - key: north
+    name: 北舱
+    total: 4
+    deadline: 35
+  - key: mid
+    name: 中部
+    total: 4
+    deadline: 55
+  - key: south
+    name: 南部
+    total: 4
+    deadline: 85

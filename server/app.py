@@ -313,6 +313,8 @@ class Handler(BaseHTTPRequestHandler):
             if not ok:
                 return self._error(409, "该会话不可续跑（需处于暂停状态）")
             return self._json(200, {"ok": True, "resumed": parts[2]})
+        if len(parts) == 4 and parts[1] == "sessions" and parts[3] == "intervention":
+            return self._session_intervention(parts[2])
         if len(parts) == 4 and parts[1] == "sessions" and parts[3] == "stop":
             ok = runner_mod.stop_session(parts[2], "用户手动结束")
             if not ok:
@@ -665,6 +667,32 @@ class Handler(BaseHTTPRequestHandler):
         runner_mod.start(session)
         return self._json(201, {"ok": True, "session": session.snapshot(),
                                 "stream": "/api/sessions/{}/stream".format(sid)})
+
+    def _session_intervention(self, sid):
+        """值班主管的干预：文字喊话或撤回某舱申请权。
+
+        station 插件把干预收在 session.meta["intervention_inbox"] 里，主循环每轮排空。
+        """
+        sess = runner_mod.get_session(sid)
+        if not sess:
+            return self._error(404, "会话不存在")
+        body = self._body()
+        kind = str(body.get("kind") or "")
+        if kind not in ("text", "revoke"):
+            return self._error(400, "kind 只能是 text 或 revoke")
+        item = {"kind": kind, "t": None}
+        if kind == "text":
+            text = str(body.get("text") or "").strip()
+            if not text:
+                return self._error(400, "文字干预需要 text")
+            item["text"] = text[:200]
+        else:
+            cabin = str(body.get("cabin") or "").strip()
+            if not cabin:
+                return self._error(400, "撤权需要 cabin")
+            item["cabin"] = cabin
+        sess.meta.setdefault("intervention_inbox", []).append(item)
+        return self._json(200, {"ok": True, "queued": item})
 
     def _sse(self, event: dict) -> bool:
         """写一条 SSE 事件；返回 False 表示客户端断开。"""

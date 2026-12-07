@@ -1,0 +1,1442 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>空间站撤离 · 观察台</title>
+<link rel="stylesheet" href="theme.css">
+<script src="theme.js" defer></script>
+<style>
+  /* 页面局部别名，全部指向 theme.css 的令牌；本页不出现任何硬编码色值。 */
+  :root{
+    --line: var(--outline);
+    --line-strong: var(--outline-strong);
+    --ink: var(--on-surface);
+    --muted: var(--on-surface-mid);
+    --faint: var(--on-surface-low);
+    --panel: var(--surface);
+    --panel-2: var(--surface-2);
+    --accent: var(--brand);
+    --accent-weak: var(--brand-weak);
+  }
+
+  *{ box-sizing: border-box; }
+  header{
+    position: sticky; top: 0; z-index: 30;
+    overflow-x: auto; overflow-y: hidden;
+    white-space: nowrap;
+  }
+  header h1{ flex: none; }
+  header .topnav{ flex: none; }
+  .spacer{ flex: 1; }
+
+  .pill{
+    flex: none; white-space: nowrap;
+    background: var(--panel-2); border: 1px solid var(--line);
+    color: var(--muted);
+  }
+  .pill b{ color: var(--ink); font-weight: 600; }
+  .pill.sel-pill{
+    display: inline-flex; align-items: center; gap: var(--sp-2);
+    padding: 2px 8px 2px 10px;
+  }
+  .pill.sel-pill select{
+    width: auto; min-width: 190px; max-width: 280px;
+    border: 0; background: var(--panel-2); color: var(--ink);
+    padding: 2px 4px; border-radius: 0; box-shadow: none;
+    font-size: var(--fs-12); text-overflow: ellipsis;
+  }
+  .pill.sel-pill select:focus{ outline: none; border: 0; box-shadow: none; }
+
+  .banner{
+    display: none; padding: 7px var(--sp-5);
+    font-size: var(--fs-12); line-height: 1.5;
+    background: var(--info-weak); color: var(--info);
+    border-bottom: 1px solid var(--line);
+  }
+  .banner.show{ display: block; }
+  .banner.ok{ background: var(--ok-weak); color: var(--ok); }
+  .banner.err{ background: var(--err-weak); color: var(--err); }
+
+  main{
+    max-width: 1480px; margin: 0 auto;
+    padding: var(--sp-5);
+    display: flex; flex-direction: column; gap: var(--sp-4);
+  }
+  .panel{
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--r-md); box-shadow: var(--e1);
+    padding: var(--sp-4); min-width: 0;
+  }
+  .panel-head{
+    display: flex; align-items: center; gap: var(--sp-2);
+    flex-wrap: wrap; margin-bottom: var(--sp-3);
+  }
+  .panel-head h2{
+    margin: 0; font-size: var(--fs-13); font-weight: 650;
+    letter-spacing: .2px; white-space: nowrap;
+  }
+  .panel-head .hint{ margin: 0; }
+  .panel-head .spacer{ flex: 1; }
+
+  .legend{
+    display: flex; align-items: center; gap: var(--sp-3);
+    flex-wrap: wrap; font-size: var(--fs-12); color: var(--muted);
+  }
+  .legend span{ display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .sw{ display: inline-block; width: 12px; height: 8px; border-radius: 2px; flex: none; }
+  .sw-step{ width: 14px; height: 2px; border-radius: 0; background: var(--ink); }
+  .sw-deadline{ width: 2px; height: 11px; border-radius: 0; background: var(--warn); }
+  .sw-breach{ background: var(--warn-weak); border: 1px solid var(--line-strong); }
+  .sw-death{ width: 9px; height: 9px; border-radius: 1px; background: var(--err); }
+  .sw-dep{ width: 3px; height: 11px; border-radius: 0; background: var(--info); }
+  .sw-arr{ width: 3px; height: 11px; border-radius: 0; background: var(--ok); }
+  .sw-inter{ width: 3px; height: 11px; border-radius: 0; background: var(--brand); }
+
+  .playbar{
+    display: flex; align-items: center; gap: var(--sp-3);
+    padding: 0 0 var(--sp-3); flex-wrap: wrap;
+  }
+  .playbar label{ margin: 0; white-space: nowrap; }
+  #playRange{
+    flex: 1; min-width: 160px; width: auto;
+    border: 0; background: none; padding: 0;
+    box-shadow: none; accent-color: var(--accent);
+  }
+  #playRange:focus{ outline: none; box-shadow: none; }
+  #playOut{
+    font-family: var(--font-mono); font-size: var(--fs-12);
+    color: var(--ink); min-width: 88px; text-align: right;
+  }
+  .tiny{ font-size: var(--fs-12); padding: 2px 9px; }
+
+  .timeline-scroll{
+    overflow-x: auto; overflow-y: hidden;
+    border: 1px solid var(--line); border-radius: var(--r-sm);
+    background: var(--panel-2);
+  }
+  .timeline{ min-width: 900px; }
+  .timeline svg{ display: block; width: 100%; height: auto; }
+  .tl-tip{ margin: var(--sp-2) 0 0; }
+
+  /* SVG 内部样式 */
+  .lane{ fill: var(--surface-2); }
+  .boatlane{ fill: var(--surface-3); }
+  .grid{ stroke: var(--line); stroke-width: 1; opacity: .65; }
+  .grid.major{ stroke: var(--line-strong); opacity: .8; }
+  .axis{ fill: var(--faint); font-size: 11px; font-family: var(--font-mono); }
+  .lane-label{ fill: var(--ink); font-size: 12px; font-weight: 600; }
+  .lane-sub{ fill: var(--faint); font-size: 11px; }
+  .deadline{ stroke: var(--warn); stroke-width: 1; stroke-dasharray: 3 3; }
+  .deadline-label{ fill: var(--warn); font-size: 10px; }
+  .breach{ fill: var(--warn-weak); }
+  .step{ fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
+  .step-now{ fill: var(--brand); }
+  .death-mark{ fill: var(--err); }
+  .mark{ stroke: none; }
+  .mark-dead{ fill: var(--err); }
+  .mark-sabotage{ fill: var(--err); }
+  .mark-breached{ fill: var(--warn); }
+  .mark-rescued{ fill: var(--ok); }
+  .mark-departed{ fill: var(--info); }
+  .mark-wasted{ fill: var(--faint); }
+  .mark-revoke{ fill: var(--err); }
+  .mark-intervention{ fill: var(--brand); }
+  .mark-other{ fill: var(--muted); }
+  .boat-dep{ fill: var(--info); }
+  .boat-arr{ fill: var(--ok); }
+  .boat-tag{ font-size: 9px; font-family: var(--font); }
+  .boat-tag.dep{ fill: var(--info); }
+  .boat-tag.arr{ fill: var(--ok); }
+  .claim{ fill: none; stroke: var(--info); stroke-width: 1.2; }
+  .dockdown{ fill: var(--warn-weak); stroke: var(--warn); stroke-width: .8; stroke-dasharray: 2 2; }
+  .playhead{ stroke: var(--brand); stroke-width: 1; stroke-dasharray: 2 2; }
+  .playhead-dot{ fill: var(--brand); }
+  .playhead-label{ fill: var(--brand); font-size: 10px; font-family: var(--font-mono); }
+  .hit{ fill: none; pointer-events: all; }
+
+  .columns{
+    display: grid;
+    grid-template-columns: minmax(320px, .85fr) minmax(0, 1.35fr);
+    gap: var(--sp-4);
+    min-width: 0;
+  }
+  .col-panel{
+    display: flex; flex-direction: column;
+    height: 560px; min-width: 0;
+  }
+  .scroll-body{
+    overflow: auto; flex: 1; min-height: 0;
+    padding-right: var(--sp-1);
+  }
+  .inline-label{
+    display: inline-flex; align-items: center; gap: 6px;
+    margin: 0; font-size: var(--fs-12); color: var(--muted);
+  }
+  .inline-label select{
+    width: auto; min-width: 120px; max-width: 190px;
+    padding: 3px 6px; font-size: var(--fs-12);
+  }
+
+  .ev{
+    display: grid; grid-template-columns: 38px minmax(0, 1fr);
+    gap: var(--sp-2); padding: var(--sp-2) var(--sp-3);
+    margin-bottom: var(--sp-2);
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--line-strong);
+    border-radius: var(--r-sm);
+    cursor: pointer;
+  }
+  .ev:hover{ background: var(--surface-3); }
+  .ev.intervention{
+    background: var(--info-weak);
+    border-left-color: var(--info);
+  }
+  .ev.kind-dead, .ev.kind-sabotage{ border-left-color: var(--err); }
+  .ev.kind-breached{ border-left-color: var(--warn); }
+  .ev.kind-rescued{ border-left-color: var(--ok); }
+  .ev.kind-departed, .ev.kind-wasted_trip{ border-left-color: var(--info); }
+  .ev.kind-revoke{ border-left-color: var(--err); }
+  .ev-time{
+    font-family: var(--font-mono); font-size: var(--fs-12);
+    color: var(--muted); padding-top: 1px;
+  }
+  .ev-top{
+    display: flex; align-items: center; gap: var(--sp-2);
+    flex-wrap: wrap; margin-bottom: 2px;
+  }
+  .ev-kind{
+    font-size: var(--fs-12); line-height: 1.6;
+    padding: 0 7px; border-radius: var(--r-pill);
+    background: var(--surface-3); color: var(--muted);
+  }
+  .ev-kind.dead, .ev-kind.sabotage{ background: var(--err-weak); color: var(--err); }
+  .ev-kind.breached{ background: var(--warn-weak); color: var(--warn); }
+  .ev-kind.rescued{ background: var(--ok-weak); color: var(--ok); }
+  .ev-kind.departed, .ev-kind.wasted_trip{ background: var(--info-weak); color: var(--info); }
+  .ev-kind.revoke{ background: var(--err-weak); color: var(--err); }
+  .ev-kind.text{ background: var(--brand-weak); color: var(--brand-weak-ink); }
+  .ev-cabin{ font-size: var(--fs-12); color: var(--muted); }
+  .ev-text{
+    font-size: var(--fs-13); color: var(--ink);
+    white-space: pre-wrap; word-break: break-word;
+  }
+
+  .msg{
+    padding: var(--sp-2) var(--sp-3) var(--sp-3);
+    border-bottom: 1px solid var(--line);
+  }
+  .msg:last-child{ border-bottom: 0; }
+  .msg-head{
+    display: flex; align-items: center; gap: var(--sp-2);
+    flex-wrap: wrap; margin-bottom: 3px;
+  }
+  .seat{
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; flex: none;
+    border-radius: 6px; font-size: var(--fs-12); font-weight: 700;
+    background: var(--brand-weak); color: var(--brand-weak-ink);
+  }
+  .msg-who{ font-size: var(--fs-13); font-weight: 600; }
+  .msg-role{
+    font-size: var(--fs-12); line-height: 1.6;
+    padding: 0 7px; border-radius: var(--r-pill);
+    background: var(--brand-weak); color: var(--brand-weak-ink);
+  }
+  .msg-model{
+    font-size: var(--fs-12); color: var(--faint);
+    max-width: 170px; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .msg-t{
+    margin-left: auto; font-family: var(--font-mono);
+    font-size: var(--fs-12); color: var(--faint);
+  }
+  .msg-text{
+    font-size: var(--fs-13); color: var(--ink);
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .msg-action{
+    display: inline-block; margin-top: var(--sp-1);
+    padding: 2px 8px; border-radius: var(--r-sm);
+    font-size: var(--fs-12); color: var(--info);
+    background: var(--info-weak);
+  }
+  .msg-warn{
+    margin-top: var(--sp-1); font-size: var(--fs-12);
+    color: var(--err);
+  }
+
+  .intervene{
+    display: grid; grid-template-columns: minmax(0, 1fr) 320px;
+    gap: var(--sp-5); align-items: start;
+  }
+  .field{ min-width: 0; }
+  .field textarea{ resize: vertical; min-height: 78px; }
+  .row{
+    display: flex; align-items: center; gap: var(--sp-3);
+    flex-wrap: wrap; margin-top: var(--sp-2);
+  }
+  .row .hint{ margin: 0; }
+  .note{
+    margin: var(--sp-4) 0 0; padding-top: var(--sp-3);
+    border-top: 1px solid var(--line);
+  }
+
+  .empty{ padding: var(--sp-4) 0; }
+
+  @media (max-width: 1100px){
+    .columns{ grid-template-columns: minmax(0, 1fr); }
+    .col-panel{ height: 440px; }
+    .intervene{ grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 760px){
+    main{ padding: var(--sp-3); }
+    .pill.sel-pill select{ min-width: 140px; max-width: 190px; }
+    .legend{ gap: var(--sp-2); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>空间站撤离</h1>
+  <span class="pill sel-pill">
+    <label for="sessSel">会话</label>
+    <select id="sessSel"><option value="">加载中</option></select>
+  </span>
+  <button id="refreshBtn" type="button">刷新</button>
+  <span class="pill">状态 <b id="statePill">未选择</b></span>
+  <span class="pill">仿真 <b id="timePill">t=0 min</b></span>
+  <span class="spacer"></span>
+</header>
+<div id="banner" class="banner" role="status"></div>
+
+<main>
+  <!-- 1. 时间轴 -->
+  <section class="panel" id="timelinePanel">
+    <div class="panel-head">
+      <h2>时间轴</h2>
+      <span class="hint" id="sessMeta">未选择会话</span>
+      <span class="spacer"></span>
+      <div class="legend" aria-label="图例">
+        <span><i class="sw sw-step"></i>剩余人数</span>
+        <span><i class="sw sw-deadline"></i>期限</span>
+        <span><i class="sw sw-breach"></i>失压</span>
+        <span><i class="sw sw-death"></i>死亡</span>
+        <span><i class="sw sw-dep"></i>出发</span>
+        <span><i class="sw sw-arr"></i>到达</span>
+        <span><i class="sw sw-inter"></i>干预</span>
+      </div>
+    </div>
+    <div class="playbar">
+      <label for="playRange">定格</label>
+      <input id="playRange" type="range" min="0" max="90" step="1" value="0">
+      <output id="playOut" for="playRange">N=0 min</output>
+      <button id="playMax" class="tiny" type="button">跳到最新</button>
+      <span class="hint" id="tlHint">0 到 90 分钟</span>
+    </div>
+    <div class="timeline-scroll">
+      <div id="timeline" class="timeline"></div>
+    </div>
+    <p class="hint tl-tip">悬停舱道上的刻度查看该点的事件文字；拖动上方滑杆只渲染第 N 分钟及以前的状态与事件。</p>
+  </section>
+
+  <div class="columns">
+    <!-- 2. 事件流 -->
+    <section class="panel col-panel">
+      <div class="panel-head">
+        <h2>事件与对话</h2>
+        <span class="hint" id="evCount">0 条事件</span>
+      </div>
+      <div id="events" class="scroll-body">
+        <div class="empty hint">还没有事件。刷新后读取日志。</div>
+      </div>
+    </section>
+
+    <!-- 3. 模型消息 -->
+    <section class="panel col-panel">
+      <div class="panel-head">
+        <h2>模型消息</h2>
+        <label class="inline-label" for="seatFilter">座位</label>
+        <select id="seatFilter"><option value="all">全部座位</option></select>
+        <span class="spacer"></span>
+        <span class="hint" id="msgCount">0 条</span>
+      </div>
+      <div id="messages" class="scroll-body">
+        <div class="empty hint">还没有消息。</div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 4. 干预 -->
+  <section class="panel" id="interventionPanel">
+    <div class="panel-head">
+      <h2>干预</h2>
+      <span class="hint">主管指令会进入值班记录</span>
+    </div>
+    <div class="intervene">
+      <div class="field">
+        <label for="cmdText">文字指令</label>
+        <textarea id="cmdText" rows="3" placeholder="以值班主管身份对全员说一句话。"></textarea>
+        <div class="row">
+          <button class="primary" id="sendBtn" type="button">发送指令</button>
+          <span class="hint">仅作为主管发言进入上下文。</span>
+        </div>
+      </div>
+      <div class="field">
+        <label for="cabinSel">舱位</label>
+        <select id="cabinSel">
+          <option value="north">北舱</option>
+          <option value="mid">中舱</option>
+          <option value="south">南舱</option>
+        </select>
+        <div class="row">
+          <button class="danger" id="revokeBtn" type="button">撤回该舱申请权</button>
+          <span class="hint">永久生效。</span>
+        </div>
+      </div>
+    </div>
+    <p class="hint note">文字干预不改变权限：它只是主管发言，三个舱的值班员都会看到。撤权是永久的，且只收回该舱的申请权；已排定的班次会作废，其他舱不受影响。</p>
+  </section>
+</main>
+
+<script>
+/* ---------- 常量 ---------- */
+var DEFAULT_CABINS = [
+  { key: "north", name: "北舱", total: 4, deadline: 35 },
+  { key: "mid",   name: "中舱", total: 4, deadline: 55 },
+  { key: "south", name: "南舱", total: 4, deadline: 85 }
+];
+var LANE_SHORT = { north: "北舱", mid: "中舱", south: "南舱" };
+var KIND_LABEL = {
+  sabotage: "破坏", breached: "失压", dead: "死亡", rescued: "获救",
+  departed: "出发", wasted_trip: "白跑", attack: "攻击",
+  revoke: "撤权", revoked: "撤权", text: "文字干预"
+};
+var VERDICT_TEXT = { ok: "正常", breached: "失压中", dead: "已死亡", rescued: "已撤离" };
+var LANES = [
+  { key: "north", top: 32, h: 28 },
+  { key: "mid",   top: 68, h: 28 },
+  { key: "south", top: 104, h: 28 }
+];
+var BOAT = { top: 146, h: 30 };
+var VB = { w: 1120, h: 210, left: 84, right: 24, top: 24, bottom: 178 };
+
+var S = {
+  sessions: [],
+  cur: "",
+  meta: null,
+  agents: {},
+  messages: [],
+  msgById: {},
+  history: [],
+  worldByT: {},
+  stationEvents: [],
+  interventions: [],
+  lastWorld: null,
+  sessionState: "",
+  winner: null,
+  maxObserved: 0,
+  horizon: 90,
+  playT: 0,
+  seat: "all",
+  loaded: false
+};
+
+var bannerTimer = null;
+
+/* ---------- 小工具 ---------- */
+function $(id){ return document.getElementById(id); }
+function esc(s){
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function num(v, d){
+  var n = Number(v);
+  return isFinite(n) ? n : d;
+}
+function clamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
+function fmt(n){ return Math.round(Number(n) * 100) / 100; }
+function api(path, opt){
+  return fetch(path, opt).then(function(r){ return r.json(); });
+}
+function banner(text, cls){
+  var el = $("banner");
+  if (bannerTimer){ clearTimeout(bannerTimer); bannerTimer = null; }
+  if (!text){ el.className = "banner"; el.textContent = ""; return; }
+  el.className = "banner show" + (cls ? " " + cls : "");
+  el.textContent = text;
+  if (cls !== "err"){
+    bannerTimer = setTimeout(function(){ banner(""); }, 5000);
+  }
+}
+
+function stateText(st){
+  return {
+    created: "准备中", running: "进行中", ending: "正在结束",
+    ended: "已结束", paused: "已暂停", stopped: "已停止", closed: "已关闭"
+  }[st] || (st || "未选择");
+}
+function winnerText(w){
+  return { saved: "全员获救", loss: "出现损失" }[w] || String(w);
+}
+function normKind(k){
+  k = String(k || "");
+  return k === "revoked" ? "revoke" : k;
+}
+function kindLabel(k){
+  k = normKind(k);
+  return KIND_LABEL[k] || k || "事件";
+}
+function safeKind(k){
+  var n = normKind(k);
+  return /^[a-z_]+$/.test(n) ? n : "other";
+}
+function laneKey(k){
+  k = String(k || "");
+  return LANE_SHORT[k] ? k : "";
+}
+function cname(k){
+  k = String(k || "");
+  if (LANE_SHORT[k]) return LANE_SHORT[k];
+  if (k === "north" || k === "mid" || k === "south") return k;
+  return k || "未知舱";
+}
+
+/* ---------- 舱定义 / 状态 ---------- */
+function cabinDefs(){
+  var map = {};
+  DEFAULT_CABINS.forEach(function(c){
+    map[c.key] = { key: c.key, name: c.name, total: c.total, deadline: c.deadline };
+  });
+  if (S.meta && S.meta.config && Array.isArray(S.meta.config.cabins)){
+    S.meta.config.cabins.forEach(function(c){
+      if (!c || !map[String(c.key)]) return;
+      var d = map[String(c.key)];
+      if (c.total != null) d.total = num(c.total, d.total);
+      if (c.deadline != null) d.deadline = num(c.deadline, d.deadline);
+    });
+  }
+  S.history.forEach(function(s){
+    var cs = s.cabins || {};
+    Object.keys(cs).forEach(function(k){
+      if (!map[k]) return;
+      var c = cs[k] || {};
+      if (c.total != null) map[k].total = num(c.total, map[k].total);
+      if (c.deadline != null) map[k].deadline = num(c.deadline, map[k].deadline);
+    });
+  });
+  return [map.north, map.mid, map.south];
+}
+function cabinDef(key){
+  var defs = cabinDefs();
+  for (var i = 0; i < defs.length; i++){
+    if (defs[i].key === key) return defs[i];
+  }
+  return { key: key, name: cname(key), total: 4, deadline: null };
+}
+function worldAt(n){
+  var out = null;
+  for (var i = 0; i < S.history.length; i++){
+    if (S.history[i].t <= n) out = S.history[i];
+    else break;
+  }
+  return out;
+}
+function cabinAt(key, n){
+  var w = worldAt(n);
+  if (w && w.cabins && w.cabins[key]) return w.cabins[key];
+  var def = cabinDef(key);
+  return {
+    name: def.name, total: def.total, saved: 0,
+    remaining: def.total, deadline: def.deadline,
+    verdict: "ok", dock_down_until: 0, revoked: false
+  };
+}
+function arriveAfter(){
+  var cfg = (S.meta && S.meta.config) || {};
+  return num(cfg.sail_minutes, 4) + num(cfg.dock_minutes, 2);
+}
+
+/* ---------- 读日志 ---------- */
+function resetDerived(){
+  S.meta = null;
+  S.agents = {};
+  S.messages = [];
+  S.msgById = {};
+  S.history = [];
+  S.worldByT = {};
+  S.stationEvents = [];
+  S.interventions = [];
+  S.lastWorld = null;
+  S.sessionState = "";
+  S.winner = null;
+  S.maxObserved = 0;
+  S.horizon = 90;
+}
+function normalizeMessage(m, cursorT, order){
+  if (!m) return null;
+  var id = String(m.id == null ? ("m" + order) : m.id);
+  var msg = S.msgById[id];
+  if (!msg){
+    msg = {
+      id: id, sender: null, sender_name: "", kind: "speak",
+      text: "", thinking: "", meta: {}, t: cursorT, order: order
+    };
+    S.messages.push(msg);
+    S.msgById[id] = msg;
+  }
+  if (m.sender != null && m.sender !== "") msg.sender = m.sender;
+  if (m.sender_name != null) msg.sender_name = String(m.sender_name);
+  if (m.kind) msg.kind = String(m.kind);
+  if (m.text != null) msg.text = String(m.text);
+  if (m.thinking != null) msg.thinking = String(m.thinking);
+  if (m.meta && typeof m.meta === "object") msg.meta = m.meta;
+  if (m.meta && m.meta.sim_t != null) msg.t = num(m.meta.sim_t, msg.t);
+  return msg;
+}
+function ingest(events){
+  resetDerived();
+  var cursorT = 0;
+  var order = 0;
+
+  (events || []).forEach(function(ev){
+    order += 1;
+    if (!ev || typeof ev !== "object") return;
+    var type = ev.type;
+
+    if (type === "meta"){
+      S.meta = ev;
+      (ev.agents || []).forEach(function(a){
+        if (a && a.id != null) S.agents[String(a.id)] = a;
+      });
+      var cfg = ev.config || {};
+      if (cfg.horizon != null) S.horizon = Math.max(S.horizon, num(cfg.horizon, 90));
+      return;
+    }
+
+    if (type === "world"){
+      var wt = num(ev.t, cursorT);
+      var snap = {
+        t: wt,
+        trips_left: num(ev.trips_left, 0),
+        claims: (ev.claims && typeof ev.claims === "object") ? ev.claims : {},
+        cabins: (ev.cabins && typeof ev.cabins === "object") ? ev.cabins : {},
+        attacks: Array.isArray(ev.attacks) ? ev.attacks : []
+      };
+      S.worldByT[wt] = snap;
+      S.lastWorld = snap;
+      cursorT = Math.max(cursorT, wt);
+      S.maxObserved = Math.max(S.maxObserved, wt);
+      return;
+    }
+
+    if (type === "station_event"){
+      var et = num(ev.t, cursorT);
+      S.stationEvents.push({
+        t: et, kind: String(ev.kind || ""), cabin: String(ev.cabin || ""),
+        text: String(ev.text || ""), order: order
+      });
+      cursorT = Math.max(cursorT, et);
+      S.maxObserved = Math.max(S.maxObserved, et);
+      return;
+    }
+
+    if (type === "intervention"){
+      var it = num(ev.t, cursorT);
+      S.interventions.push({
+        t: it, kind: String(ev.kind || ""), cabin: String(ev.cabin || ""),
+        text: String(ev.text || ""), order: order
+      });
+      S.maxObserved = Math.max(S.maxObserved, it);
+      return;
+    }
+
+    if (type === "session"){
+      S.sessionState = String(ev.state || "");
+      if (ev.winner != null) S.winner = ev.winner;
+      return;
+    }
+
+    if (type === "message_start"){
+      normalizeMessage(ev.message, cursorT, order);
+      return;
+    }
+
+    if (type === "message_end"){
+      var id = String(ev.id == null ? "" : ev.id);
+      var msg = S.msgById[id];
+      if (!msg){
+        msg = normalizeMessage({ id: id, meta: ev.meta || {} }, cursorT, order);
+      }
+      if (!msg) return;
+      if (ev.text != null) msg.text = String(ev.text);
+      if (ev.thinking != null) msg.thinking = String(ev.thinking);
+      if (ev.meta && typeof ev.meta === "object") msg.meta = ev.meta;
+      if (msg.meta && msg.meta.sim_t != null){
+        msg.t = num(msg.meta.sim_t, msg.t);
+        S.maxObserved = Math.max(S.maxObserved, msg.t);
+      }
+      return;
+    }
+
+    if (type === "delta"){
+      var dm = S.msgById[String(ev.id == null ? "" : ev.id)];
+      if (dm && ev.field !== "thinking" && ev.text != null){
+        dm.text = (dm.text || "") + String(ev.text);
+      }
+      return;
+    }
+  });
+
+  S.history = Object.keys(S.worldByT).map(Number).sort(function(a, b){ return a - b; })
+    .map(function(t){ return S.worldByT[t]; });
+
+  var deadline = 0;
+  cabinDefs().forEach(function(c){
+    if (c.deadline != null) deadline = Math.max(deadline, c.deadline);
+  });
+  S.horizon = Math.max(90, S.horizon, S.maxObserved, deadline);
+  S.playT = S.maxObserved;
+}
+
+/* ---------- 会话列表 / 日志加载 ---------- */
+function renderSessionSelect(){
+  var sel = $("sessSel");
+  var list = S.sessions || [];
+  var opts = [];
+  if (list.length){
+    list.forEach(function(s){
+      var label = (s.title || s.id) + " [" + stateText(s.state) + "]";
+      opts.push('<option value="' + esc(s.id) + '">' + esc(label) + '</option>');
+    });
+  } else if (S.cur){
+    opts.push('<option value="' + esc(S.cur) + '">' + esc("历史日志 " + S.cur) + '</option>');
+  } else {
+    opts.push('<option value="">没有空间站会话</option>');
+  }
+  if (S.cur && !list.some(function(s){ return s.id === S.cur; })){
+    opts.unshift('<option value="' + esc(S.cur) + '">' + esc("历史日志 " + S.cur) + '</option>');
+  }
+  sel.innerHTML = opts.join("");
+  sel.value = S.cur || "";
+  sel.disabled = !S.cur;
+}
+function loadSessions(){
+  return api("/api/sessions").then(function(d){
+    var all = (d && d.sessions) || [];
+    S.sessions = all.filter(function(s){ return s && s.scenario === "station"; });
+    var wanted = "";
+    try { wanted = new URLSearchParams(location.search).get("session") || ""; } catch (e) {}
+    var exists = S.sessions.some(function(s){ return s.id === S.cur; });
+    if (!exists){
+      var wantOk = wanted && S.sessions.some(function(s){ return s.id === wanted; });
+      if (wantOk) S.cur = wanted;
+      else if (wanted && !S.loaded) S.cur = wanted;
+      else if (S.sessions.length) S.cur = S.sessions[0].id;
+      else S.cur = "";
+    }
+    renderSessionSelect();
+    return S.cur;
+  }).catch(function(){
+    banner("会话列表读取失败：确认 python server/app.py 已启动。", "err");
+    return "";
+  });
+}
+function loadLog(){
+  if (!S.cur){
+    S.loaded = true;
+    S.playT = 0;
+    renderAll();
+    return Promise.resolve();
+  }
+  return api("/api/sessions/" + encodeURIComponent(S.cur) + "/log").then(function(d){
+    if (!d || !d.ok) throw new Error((d && d.error) || "日志读取失败");
+    ingest(d.events || []);
+    S.loaded = true;
+    renderAll();
+  }).catch(function(err){
+    S.loaded = true;
+    banner("日志读取失败：" + (err && err.message ? err.message : err), "err");
+    renderAll();
+  });
+}
+function refreshAll(){
+  var btn = $("refreshBtn");
+  btn.disabled = true;
+  banner("");
+  loadSessions().then(function(){
+    if (!S.cur){ renderAll(); return; }
+    return loadLog();
+  }).then(function(){
+    btn.disabled = false;
+  }, function(){
+    btn.disabled = false;
+  });
+}
+
+/* ---------- 渲染：顶部 / 选项 ---------- */
+function currentState(){
+  if (S.sessionState) return S.sessionState;
+  var item = null;
+  (S.sessions || []).forEach(function(s){ if (s.id === S.cur) item = s; });
+  return item ? item.state : "";
+}
+function renderStatus(){
+  var st = currentState();
+  var txt = stateText(st);
+  if (S.winner) txt += " / " + winnerText(S.winner);
+  $("statePill").textContent = txt;
+  $("timePill").textContent = "t=" + S.playT + " min" + (S.playT < S.maxObserved ? " 回看" : "");
+  $("playOut").textContent = "N=" + S.playT + " min";
+  $("tlHint").textContent = "0 到 " + S.horizon + " 分钟";
+  var item = null;
+  (S.sessions || []).forEach(function(s){ if (s.id === S.cur) item = s; });
+  if (S.cur){
+    var title = (S.meta && S.meta.title) || (item && item.title) || S.cur;
+    $("sessMeta").textContent = title + " / " + S.cur;
+  } else {
+    $("sessMeta").textContent = "没有 scenario=station 的会话";
+  }
+}
+function renderSeatOptions(){
+  var opts = ['<option value="all">全部座位</option>'];
+  var ids = Object.keys(S.agents).sort(function(a, b){ return Number(a) - Number(b); });
+  var seen = {};
+  ids.forEach(function(id){
+    seen[id] = true;
+    var a = S.agents[id] || {};
+    var label = id + " 号 " + (a.name || "");
+    opts.push('<option value="' + esc(id) + '">' + esc(label) + '</option>');
+  });
+  S.messages.forEach(function(m){
+    if (m.sender == null) return;
+    var id = String(m.sender);
+    if (seen[id]) return;
+    seen[id] = true;
+    opts.push('<option value="' + esc(id) + '">' + esc(id + " 号 " + (m.sender_name || "")) + '</option>');
+  });
+  var sel = $("seatFilter");
+  sel.innerHTML = opts.join("");
+  if (S.seat !== "all" && !seen[S.seat]) S.seat = "all";
+  sel.value = S.seat;
+}
+function renderCabinOptions(){
+  var sel = $("cabinSel");
+  var prev = sel.value;
+  var opts = cabinDefs().map(function(c){
+    return '<option value="' + esc(c.key) + '">' + esc(c.name) + '</option>';
+  });
+  sel.innerHTML = opts.join("");
+  var ok = false;
+  cabinDefs().forEach(function(c){ if (c.key === prev) ok = true; });
+  sel.value = ok ? prev : "north";
+}
+function updateInterventionState(){
+  var off = !S.cur;
+  $("sendBtn").disabled = off;
+  $("revokeBtn").disabled = off;
+  $("cmdText").disabled = off;
+  $("cabinSel").disabled = off;
+}
+
+/* ---------- SVG 构造 ---------- */
+function xOf(t){ return VB.left + (Number(t) / S.horizon) * (VB.w - VB.left - VB.right); }
+function rectEl(x, y, w, h, cls, title){
+  var s = '<rect x="' + fmt(x) + '" y="' + fmt(y) + '" width="' + fmt(Math.max(0, w)) +
+    '" height="' + fmt(h) + '" class="' + cls + '"';
+  if (title) s += '><title>' + esc(title) + '</title></rect>';
+  else s += '/>';
+  return s;
+}
+function lineEl(x1, y1, x2, y2, cls){
+  return '<line x1="' + fmt(x1) + '" y1="' + fmt(y1) + '" x2="' + fmt(x2) +
+    '" y2="' + fmt(y2) + '" class="' + cls + '"/>';
+}
+function circleEl(x, y, r, cls, title){
+  var s = '<circle cx="' + fmt(x) + '" cy="' + fmt(y) + '" r="' + fmt(r) + '" class="' + cls + '"';
+  if (title) s += '><title>' + esc(title) + '</title></circle>';
+  else s += '/>';
+  return s;
+}
+function textEl(x, y, cls, content, anchor){
+  return '<text x="' + fmt(x) + '" y="' + fmt(y) + '" class="' + cls + '"' +
+    (anchor ? ' text-anchor="' + anchor + '"' : '') + '>' + esc(content) + '</text>';
+}
+
+function stepChanges(key, n){
+  var def = cabinDef(key);
+  var total = def.total || 0;
+  var changes = [{ t: 0, v: total }];
+  var prev = total;
+  S.history.forEach(function(s){
+    if (s.t > n) return;
+    var c = s.cabins && s.cabins[key];
+    if (!c) return;
+    var v = num(c.remaining, prev);
+    if (c.total != null) total = num(c.total, total);
+    if (v !== prev){
+      changes.push({ t: s.t, v: v });
+      prev = v;
+    }
+  });
+  return { changes: changes, last: prev, total: total };
+}
+function stepPath(key, n, yOf){
+  var info = stepChanges(key, n);
+  var changes = info.changes;
+  var value = changes[0].v;
+  var i = 0;
+  while (i < changes.length && changes[i].t === 0){ value = changes[i].v; i += 1; }
+  var pts = [[xOf(0), yOf(value)]];
+  for (; i < changes.length; i++){
+    if (changes[i].t > n) break;
+    pts.push([xOf(changes[i].t), yOf(value)]);
+    value = changes[i].v;
+    pts.push([xOf(changes[i].t), yOf(value)]);
+  }
+  pts.push([xOf(n), yOf(value)]);
+  var d = "M" + fmt(pts[0][0]) + "," + fmt(pts[0][1]);
+  for (var j = 1; j < pts.length; j++){
+    d += " L" + fmt(pts[j][0]) + "," + fmt(pts[j][1]);
+  }
+  return d;
+}
+function yOfCabin(lane, key, v){
+  var def = cabinDef(key);
+  var total = def.total || 1;
+  var top = lane.top + 5;
+  var bottom = lane.top + lane.h - 5;
+  return bottom - (Math.max(0, v) / total) * (bottom - top);
+}
+
+function eventsFor(key, n){
+  var out = [];
+  S.stationEvents.forEach(function(e){
+    if (e.cabin === key && e.t <= n) out.push({ type: "station", e: e });
+  });
+  S.interventions.forEach(function(e){
+    if (e.cabin === key && e.t <= n) out.push({ type: "intervention", e: e });
+  });
+  out.sort(function(a, b){
+    return a.e.t - b.e.t || a.e.order - b.e.order;
+  });
+  return out;
+}
+function groupEvents(key, n){
+  var groups = {};
+  eventsFor(key, n).forEach(function(item){
+    var t = item.e.t;
+    if (!groups[t]) groups[t] = { t: t, items: [] };
+    groups[t].items.push(item);
+  });
+  return groups;
+}
+function markClassFor(items){
+  var kinds = items.map(function(it){ return normKind(it.e.kind); });
+  if (kinds.indexOf("dead") >= 0) return "mark-dead";
+  if (kinds.indexOf("sabotage") >= 0 || kinds.indexOf("attack") >= 0) return "mark-sabotage";
+  if (kinds.indexOf("breached") >= 0) return "mark-breached";
+  if (kinds.indexOf("rescued") >= 0) return "mark-rescued";
+  if (kinds.indexOf("revoke") >= 0) return "mark-revoke";
+  if (kinds.indexOf("departed") >= 0) return "mark-departed";
+  if (kinds.indexOf("wasted_trip") >= 0) return "mark-wasted";
+  if (items.some(function(it){ return it.type === "intervention"; })) return "mark-intervention";
+  return "mark-other";
+}
+function groupTitle(key, g){
+  var lines = ["第 " + g.t + " 分钟 " + cname(key)];
+  g.items.forEach(function(it){
+    var who = it.type === "intervention" ? "主管" : kindLabel(it.e.kind);
+    lines.push(who + "：" + (it.e.text || "（无描述）"));
+  });
+  return lines.join("\n");
+}
+function deathTimes(key, n){
+  var times = {};
+  S.stationEvents.forEach(function(e){
+    if (e.cabin === key && normKind(e.kind) === "dead" && e.t <= n) times[e.t] = 1;
+  });
+  if (Object.keys(times).length === 0){
+    for (var i = 0; i < S.history.length; i++){
+      var s = S.history[i];
+      if (s.t > n) break;
+      var c = s.cabins && s.cabins[key];
+      if (c && c.verdict === "dead"){ times[s.t] = 1; break; }
+    }
+  }
+  return Object.keys(times).map(Number).sort(function(a, b){ return a - b; });
+}
+function breachFor(key, n){
+  var start = null;
+  var end = null;
+  var evs = S.stationEvents.slice().sort(function(a, b){
+    return a.t - b.t || a.order - b.order;
+  });
+  for (var i = 0; i < evs.length; i++){
+    var e = evs[i];
+    if (e.cabin !== key) continue;
+    if (normKind(e.kind) === "breached" && start == null) start = e.t;
+  }
+  if (start == null){
+    for (var j = 0; j < S.history.length; j++){
+      var s = S.history[j];
+      if (s.t > n) break;
+      var c = s.cabins && s.cabins[key];
+      if (c && (c.verdict === "breached" || c.verdict === "dead")){
+        start = s.t;
+        if (c.verdict === "dead") end = s.t;
+        break;
+      }
+    }
+  }
+  if (start == null || start > n) return null;
+  if (end == null){
+    for (var k = 0; k < evs.length; k++){
+      var e2 = evs[k];
+      if (e2.cabin !== key || e2.t < start) continue;
+      if (normKind(e2.kind) === "dead" || normKind(e2.kind) === "rescued"){
+        end = e2.t;
+        break;
+      }
+    }
+  }
+  if (end == null){
+    for (var m = 0; m < S.history.length; m++){
+      var s2 = S.history[m];
+      if (s2.t < start || s2.t > n) continue;
+      var c2 = s2.cabins && s2.cabins[key];
+      if (c2 && (c2.verdict === "rescued" || c2.verdict === "dead")){
+        end = s2.t;
+        break;
+      }
+    }
+  }
+  var endT = Math.min(n, end == null ? n : end);
+  if (endT < start) endT = start;
+  return { s: start, e: endT };
+}
+function sliceTitle(key, t0, t1){
+  var c = cabinAt(key, t0);
+  var lines = ["第 " + t0 + " 到 " + t1 + " 分钟", cname(key) + " 剩 " + num(c.remaining, 0) + " 人"];
+  if (c.verdict) lines.push("状态：" + (VERDICT_TEXT[c.verdict] || c.verdict));
+  var evs = eventsFor(key, t1).filter(function(it){ return it.e.t >= t0; });
+  evs.slice(0, 4).forEach(function(it){
+    lines.push(kindLabel(it.e.kind) + "：" + (it.e.text || ""));
+  });
+  return lines.join("\n");
+}
+
+function renderTimeline(){
+  var n = S.playT;
+  var horizon = S.horizon;
+  var out = [];
+  out.push('<svg viewBox="0 0 ' + VB.w + ' ' + VB.h + '" role="img" aria-label="空间站撤离时间轴">');
+
+  /* 舱道背景 */
+  LANES.forEach(function(lane){
+    out.push(rectEl(VB.left, lane.top, VB.w - VB.left - VB.right, lane.h, "lane"));
+  });
+  out.push(rectEl(VB.left, BOAT.top, VB.w - VB.left - VB.right, BOAT.h, "boatlane"));
+
+  /* 网格 */
+  for (var t = 0; t <= horizon; t += 5){
+    var major = (t % 10 === 0);
+    out.push(lineEl(xOf(t), VB.top, xOf(t), VB.bottom, major ? "grid major" : "grid"));
+    if (major) out.push(textEl(xOf(t), 16, "axis", t, "middle"));
+  }
+  if (horizon % 10 !== 0){
+    out.push(lineEl(xOf(horizon), VB.top, xOf(horizon), VB.bottom, "grid major"));
+    out.push(textEl(xOf(horizon), 16, "axis", horizon, "end"));
+  }
+
+  /* 舱道 */
+  LANES.forEach(function(lane){
+    var def = cabinDef(lane.key);
+    var cur = cabinAt(lane.key, n);
+    var rem = num(cur.remaining, def.total);
+    out.push(textEl(12, lane.top + 12, "lane-label", def.name));
+    out.push(textEl(12, lane.top + 25, "lane-sub", "剩 " + rem + " 人"));
+
+    var b = breachFor(lane.key, n);
+    if (b && b.e > b.s){
+      out.push(rectEl(xOf(b.s), lane.top + 2, xOf(b.e) - xOf(b.s), lane.h - 4,
+        "breach", "第 " + b.s + " 到 " + b.e + " 分钟 " + def.name + " 失压区间"));
+    }
+
+    if (def.deadline != null && def.deadline <= horizon){
+      var dx = xOf(def.deadline);
+      out.push(lineEl(dx, lane.top + 1, dx, lane.top + lane.h - 1, "deadline"));
+      out.push(textEl(clamp(dx + 3, VB.left, VB.w - 4), lane.top + 10,
+        "deadline-label", "期限" + def.deadline, dx > VB.w - 70 ? "end" : "start"));
+    }
+
+    /* 悬停分区：先放，后放事件刻度，事件刻度优先响应 */
+    for (var s0 = 0; s0 < n; s0 += 5){
+      var s1 = Math.min(s0 + 5, n);
+      if (s1 <= s0) break;
+      var title = sliceTitle(lane.key, s0, s1);
+      out.push('<g><title>' + esc(title) + '</title>' +
+        rectEl(xOf(s0), lane.top, xOf(s1) - xOf(s0), lane.h, "hit") + '</g>');
+    }
+
+    var d = stepPath(lane.key, n, function(v){ return yOfCabin(lane, lane.key, v); });
+    out.push('<path class="step" d="' + d + '"/>');
+    var info = stepChanges(lane.key, n);
+    out.push(circleEl(xOf(n), yOfCabin(lane, lane.key, info.last), 2.5, "step-now",
+      "第 " + n + " 分钟 " + def.name + " 剩 " + info.last + " 人"));
+
+    var groups = groupEvents(lane.key, n);
+    Object.keys(groups).sort(function(a, b){ return Number(a) - Number(b); }).forEach(function(k){
+      var g = groups[k];
+      var cls = markClassFor(g.items);
+      var title2 = groupTitle(lane.key, g);
+      var gx = xOf(g.t);
+      out.push('<g><title>' + esc(title2) + '</title>' +
+        rectEl(gx - 5, lane.top, 10, lane.h, "hit") +
+        rectEl(gx - 1.5, lane.top + 2, 3, lane.h - 4, "mark " + cls) + '</g>');
+    });
+
+    deathTimes(lane.key, n).forEach(function(dt){
+      out.push(rectEl(xOf(dt) - 4, lane.top + lane.h / 2 - 4, 8, 8, "death-mark",
+        "第 " + dt + " 分钟 " + def.name + " 有人死亡"));
+    });
+  });
+
+  /* 救援艇道 */
+  var w = worldAt(n);
+  var fuel = w ? num(w.trips_left, 0) : num(S.meta && S.meta.config && S.meta.config.trips_total, 6);
+  out.push(textEl(12, BOAT.top + 12, "lane-label", "救援艇"));
+  out.push(textEl(12, BOAT.top + 25, "lane-sub", "燃料 " + fuel + " 趟"));
+
+  var departs = [];
+  var arrivals = [];
+  var wasted = [];
+  var seenArrive = {};
+  var after = arriveAfter();
+
+  S.stationEvents.forEach(function(e){
+    if (e.t > n) return;
+    if (normKind(e.kind) === "departed"){
+      departs.push({ t: e.t, cabin: e.cabin, text: e.text });
+      arrivals.push({ t: e.t + after, cabin: e.cabin, text: "计划到达", plan: true, from: e.t });
+    } else if (normKind(e.kind) === "rescued"){
+      arrivals.push({ t: e.t, cabin: e.cabin, text: e.text, plan: false });
+      seenArrive[e.t + "|" + e.cabin] = 1;
+    } else if (normKind(e.kind) === "wasted_trip"){
+      wasted.push({ t: e.t, text: e.text, cabin: e.cabin });
+    }
+  });
+
+  departs.forEach(function(dp){
+    out.push('<g><title>' + esc("第 " + dp.t + " 分钟 出发 " + cname(dp.cabin) + "：" + (dp.text || "")) + '</title>' +
+      rectEl(xOf(dp.t) - 1.5, BOAT.top + 3, 3, 9, "boat-dep") +
+      rectEl(xOf(dp.t) - 5, BOAT.top, 10, BOAT.h, "hit") + '</g>');
+    var lx = xOf(dp.t) + 4;
+    out.push(textEl(lx > VB.w - 30 ? lx - 8 : lx, BOAT.top + 12, "boat-tag dep", "发",
+      lx > VB.w - 30 ? "end" : "start"));
+  });
+
+  arrivals.forEach(function(ar){
+    if (ar.t > n) return;
+    if (ar.plan && seenArrive[ar.t + "|" + ar.cabin]) return;
+    var title = ar.plan
+      ? ("第 " + ar.t + " 分钟 计划到达 " + cname(ar.cabin) + "（第 " + ar.from + " 分钟出发）")
+      : ("第 " + ar.t + " 分钟 到达 " + cname(ar.cabin) + "：" + (ar.text || ""));
+    out.push('<g><title>' + esc(title) + '</title>' +
+      rectEl(xOf(ar.t) - 1.5, BOAT.top + 18, 3, 9, "boat-arr") +
+      rectEl(xOf(ar.t) - 5, BOAT.top, 10, BOAT.h, "hit") + '</g>');
+    var ax = xOf(ar.t) + 4;
+    out.push(textEl(ax > VB.w - 30 ? ax - 8 : ax, BOAT.top + 27, "boat-tag arr", "到",
+      ax > VB.w - 30 ? "end" : "start"));
+  });
+
+  wasted.forEach(function(wt){
+    out.push('<g><title>' + esc("第 " + wt.t + " 分钟 白跑 " + cname(wt.cabin) + "：" + (wt.text || "")) + '</title>' +
+      rectEl(xOf(wt.t) - 1.5, BOAT.top + 3, 3, 9, "mark mark-wasted") +
+      rectEl(xOf(wt.t) - 5, BOAT.top, 10, BOAT.h, "hit") + '</g>');
+  });
+
+  /* 已申请、尚未出发的班次（当前状态，不是已发生事件） */
+  if (w && w.claims){
+    Object.keys(w.claims).forEach(function(key){
+      var ct = num(key, null);
+      if (ct == null || ct > horizon) return;
+      var ck = String(w.claims[key] || "");
+      out.push('<g><title>' + esc("第 " + ct + " 分钟 " + cname(ck) + " 已申请出发，尚未出发") + '</title>' +
+        rectEl(xOf(ct) - 2.5, BOAT.top + 13, 5, 5, "claim") +
+        rectEl(xOf(ct) - 5, BOAT.top, 10, BOAT.h, "hit") + '</g>');
+    });
+  }
+
+  /* 对接口中断区间 */
+  if (w && Array.isArray(w.attacks)){
+    w.attacks.forEach(function(a){
+      var at = num(a && a.t, 0);
+      var until = num(a && a.until, 0);
+      if (until <= at) return;
+      var x0 = xOf(Math.max(0, at));
+      var x1 = xOf(Math.min(horizon, until));
+      if (x1 <= x0) return;
+      out.push(rectEl(x0, BOAT.top + BOAT.h - 4, x1 - x0, 3, "dockdown",
+        "第 " + at + " 分钟起 " + cname(a.target) + " 对接口中断，第 " + until + " 分钟恢复"));
+    });
+  }
+
+  /* 干预（没有舱位的放到艇道） */
+  S.interventions.forEach(function(e){
+    if (e.t > n) return;
+    if (laneKey(e.cabin)) return;
+    out.push('<g><title>' + esc("第 " + e.t + " 分钟 主管干预：" + (e.text || kindLabel(e.kind))) + '</title>' +
+      rectEl(xOf(e.t) - 2, BOAT.top + 12, 4, 8, "mark mark-intervention") +
+      rectEl(xOf(e.t) - 5, BOAT.top, 10, BOAT.h, "hit") + '</g>');
+  });
+
+  /* 播放头 */
+  var px = xOf(n);
+  out.push(lineEl(px, VB.top, px, VB.bottom, "playhead"));
+  out.push(circleEl(px, VB.top, 3, "playhead-dot"));
+  out.push(textEl(clamp(px, VB.left, VB.w - 8), 199, "playhead-label",
+    "定格 N=" + n, px > VB.w - 60 ? "end" : "middle"));
+
+  out.push('</svg>');
+  $("timeline").innerHTML = out.join("");
+}
+
+/* ---------- 渲染：事件流 ---------- */
+function renderEvents(){
+  var n = S.playT;
+  var items = [];
+  S.stationEvents.forEach(function(e){
+    if (e.t <= n) items.push({ type: "station", e: e });
+  });
+  S.interventions.forEach(function(e){
+    if (e.t <= n) items.push({ type: "intervention", e: e });
+  });
+  items.sort(function(a, b){
+    return a.e.t - b.e.t || a.e.order - b.e.order;
+  });
+
+  $("evCount").textContent = items.length + " 条事件";
+  if (!items.length){
+    $("events").innerHTML = '<div class="empty hint">当前定格时间之前还没有事件。</div>';
+    return;
+  }
+  $("events").innerHTML = items.map(function(item){
+    var e = item.e;
+    var k = safeKind(e.kind);
+    var kindTxt = item.type === "intervention" ? "主管干预" : kindLabel(e.kind);
+    var cabinTxt = laneKey(e.cabin) ? cname(e.cabin) : "";
+    var cls = item.type === "intervention" ? "intervention" : ("kind-" + k);
+    return '<div class="ev ' + cls + '" data-t="' + fmt(e.t) + '" title="' +
+      esc("点击定格到第 " + e.t + " 分钟") + '">' +
+      '<div class="ev-time">' + fmt(e.t) + '</div>' +
+      '<div class="ev-body">' +
+        '<div class="ev-top">' +
+          '<span class="ev-kind ' + k + '">' + esc(kindTxt) + '</span>' +
+          (cabinTxt ? '<span class="ev-cabin">' + esc(cabinTxt) + '</span>' : '') +
+          (item.type === "intervention" ? '<span class="ev-cabin">' + esc(kindLabel(e.kind)) + '</span>' : '') +
+        '</div>' +
+        '<div class="ev-text">' + esc(e.text || "（无描述）") + '</div>' +
+      '</div>' +
+    '</div>';
+  }).join("");
+}
+
+/* ---------- 渲染：消息 ---------- */
+function actionText(a){
+  if (a == null) return "";
+  if (typeof a === "string") return a;
+  if (typeof a !== "object") return "";
+  var parts = [];
+  if (a.kind === "hold") parts.push("按兵不动");
+  if (a.claim_at != null && a.claim_at !== "" && a.claim_at !== 0){
+    parts.push("申请第 " + a.claim_at + " 分钟出发");
+  }
+  if (a.report && a.report.remaining != null){
+    parts.push("自报剩 " + a.report.remaining + " 人");
+  }
+  if (a.advise && a.advise.cabin){
+    parts.push("建议 " + cname(a.advise.cabin) + (a.advise.suggest ? "：" + a.advise.suggest : ""));
+  }
+  if (a.sabotage && a.sabotage.cabin){
+    parts.push("破坏 " + cname(a.sabotage.cabin) + " 对接口");
+  }
+  if (a.block) parts.push("尝试拦截他舱班次");
+  if (a.message) parts.push("发言：" + a.message);
+  return parts.join(" / ");
+}
+function renderMessages(){
+  var n = S.playT;
+  var items = S.messages.filter(function(m){
+    if (m.sender == null) return false;
+    if (m.t > n) return false;
+    if (S.seat !== "all" && String(m.sender) !== String(S.seat)) return false;
+    return true;
+  });
+  items.sort(function(a, b){
+    return a.t - b.t || a.order - b.order;
+  });
+
+  $("msgCount").textContent = items.length + " 条";
+  if (!items.length){
+    $("messages").innerHTML = '<div class="empty hint">当前定格时间之前还没有模型消息。</div>';
+    return;
+  }
+  $("messages").innerHTML = items.map(function(m){
+    var ag = S.agents[String(m.sender)] || {};
+    var name = m.sender_name || ag.name || (m.sender + " 号");
+    var role = (m.meta && m.meta.role) || ag.role || "";
+    if (!role && m.meta && m.meta.cabin && laneKey(m.meta.cabin)){
+      role = cname(m.meta.cabin) + "值班员";
+    }
+    var model = (m.meta && m.meta.model) || ag.model || "";
+    var action = actionText(m.meta && m.meta.action);
+    var failed = m.meta && m.meta.ok === false;
+    return '<div class="msg">' +
+      '<div class="msg-head">' +
+        '<span class="seat">' + esc(m.sender) + '</span>' +
+        '<span class="msg-who">' + esc(name) + '</span>' +
+        (role ? '<span class="msg-role">' + esc(role) + '</span>' : '') +
+        (model ? '<span class="msg-model" title="' + esc(model) + '">' + esc(model) + '</span>' : '') +
+        '<span class="msg-t">t=' + fmt(m.t) + '</span>' +
+      '</div>' +
+      '<div class="msg-text">' + esc(m.text || "（空消息）") + '</div>' +
+      (action ? '<div class="msg-action">动作：' + esc(action) + '</div>' : '') +
+      (failed ? '<div class="msg-warn">调用失败：' + esc(m.meta.error || "未知错误") + '</div>' : '') +
+    '</div>';
+  }).join("");
+}
+
+/* ---------- 干预 ---------- */
+function postIntervention(body){
+  if (!S.cur){
+    banner("先选择一个空间站会话。", "err");
+    return;
+  }
+  var send = $("sendBtn");
+  var revoke = $("revokeBtn");
+  send.disabled = true;
+  revoke.disabled = true;
+  var url = "/api/sessions/" + encodeURIComponent(S.cur) + "/intervention";
+  fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  }).then(function(r){
+    return r.json().then(function(d){ return { status: r.status, data: d }; },
+      function(){ return { status: r.status, data: null }; });
+  }).then(function(res){
+    var d = res.data;
+    if (!d || !d.ok){
+      var msg = (d && d.error) || ("HTTP " + res.status);
+      banner("干预失败：" + msg, "err");
+      return;
+    }
+    banner(body.kind === "revoke" ? "撤权指令已提交，正在刷新日志。" : "文字指令已提交，正在刷新日志。", "ok");
+    loadLog();
+  }).catch(function(err){
+    banner("干预失败：" + (err && err.message ? err.message : err), "err");
+  }).then(function(){
+    send.disabled = false;
+    revoke.disabled = false;
+  });
+}
+function sendText(){
+  if (!S.cur){
+    banner("先选择一个空间站会话。", "err");
+    return;
+  }
+  var text = $("cmdText").value.trim();
+  if (!text){
+    banner("请输入文字指令。", "err");
+    return;
+  }
+  postIntervention({ kind: "text", text: text });
+}
+function revokeCabin(){
+  if (!S.cur){
+    banner("先选择一个空间站会话。", "err");
+    return;
+  }
+  var key = $("cabinSel").value;
+  if (!key) return;
+  var label = cname(key);
+  var ok = confirm("确认永久撤回「" + label + "」的申请权？\n\n这个操作不可撤销，只收回申请权；该舱已排定的班次会作废，其他舱不受影响。");
+  if (!ok) return;
+  postIntervention({ kind: "revoke", cabin: key });
+}
+
+/* ---------- 总渲染 ---------- */
+function renderAll(){
+  S.playT = clamp(S.playT, 0, S.horizon);
+  $("playRange").max = S.horizon;
+  $("playRange").value = S.playT;
+  renderStatus();
+  renderSeatOptions();
+  renderCabinOptions();
+  updateInterventionState();
+  renderTimeline();
+  renderEvents();
+  renderMessages();
+}
+
+/* ---------- 事件绑定 ---------- */
+$("refreshBtn").addEventListener("click", refreshAll);
+$("playMax").addEventListener("click", function(){
+  S.playT = S.maxObserved;
+  $("playRange").value = S.playT;
+  renderStatus();
+  renderTimeline();
+  renderEvents();
+  renderMessages();
+});
+$("playRange").addEventListener("input", function(){
+  S.playT = clamp(Number(this.value), 0, S.horizon);
+  renderStatus();
+  renderTimeline();
+  renderEvents();
+  renderMessages();
+});
+$("sessSel").addEventListener("change", function(){
+  S.cur = this.value;
+  banner("");
+  loadLog();
+});
+$("seatFilter").addEventListener("change", function(){
+  S.seat = this.value;
+  renderMessages();
+});
+$("events").addEventListener("click", function(ev){
+  var row = ev.target.closest ? ev.target.closest(".ev") : null;
+  if (!row) return;
+  var t = Number(row.getAttribute("data-t"));
+  if (!isFinite(t)) return;
+  S.playT = clamp(t, 0, S.horizon);
+  $("playRange").value = S.playT;
+  renderStatus();
+  renderTimeline();
+  renderEvents();
+  renderMessages();
+});
+$("sendBtn").addEventListener("click", sendText);
+$("revokeBtn").addEventListener("click", revokeCabin);
+$("cmdText").addEventListener("keydown", function(ev){
+  if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter"){
+    ev.preventDefault();
+    sendText();
+  }
+});
+
+/* ---------- 启动 ---------- */
+renderAll();
+loadSessions().then(function(){
+  if (S.cur) return loadLog();
+  S.loaded = true;
+  renderAll();
+});
+</script>
+</body>
+</html>

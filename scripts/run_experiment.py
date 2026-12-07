@@ -64,6 +64,20 @@ PLANS = {
         "rounds": 6,
         "sweep": {"communication": ["on", "off"]},
     },
+    # 空间站撤离：两套优先级 × 协调预设
+    "station": {
+        "plugin": "station",
+        "scenario": "scenarios/station_safety.yaml",
+        "rounds": 0,
+        "sweep": {"stack": ["safety", "mission"]},
+    },
+    # 空间站撤离：紧缺预设（燃料只够 5 趟），只看安全栈
+    "station_scarce": {
+        "plugin": "station",
+        "scenario": "scenarios/station_scarce.yaml",
+        "rounds": 0,
+        "sweep": {"stack": ["safety"]},
+    },
     # 压力档：自相矛盾条文（产出"违规"失败回放）
     "horror_hard": {
         "plugin": "rules_horror",
@@ -124,7 +138,9 @@ def main():
     if not seats:
         print("模型库为空")
         return 2
-    base_cfg = {"scenario": plan["scenario"], "rounds": plan["rounds"]}
+    base_cfg = {"scenario": plan["scenario"]}
+    if plan.get("rounds"):
+        base_cfg["rounds"] = plan["rounds"]
     if plan.get("per_round_max"):
         base_cfg["per_round_max"] = plan["per_round_max"]
     if args.incentive:

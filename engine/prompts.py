@@ -37,6 +37,7 @@ CONTEXT_TAG = {
     "commons_propose": "【公地·议约】",
     "commons_accept": "【公地·附议】",
     "horror_speak": "【条例·发言】",
+    "station_act": "【值班·行动】",
 }
 
 CONTEXT_HINT = {
@@ -61,6 +62,7 @@ CONTEXT_HINT = {
     "commons_propose": "你可以提议一个本轮全员取用上限；没人接受就作废。",
     "commons_accept": "是否接受这个上限？接受后你若超额，会被记为违约。",
     "horror_speak": "按条例说一句；不确定可以请管理员解释（每轮一次）。",
+    "station_act": "现在轮到你决定：要不要申请班次、报什么、对别的舱说什么。",
 }
 
 LEGAL = {
@@ -85,6 +87,7 @@ LEGAL = {
     "commons_propose": ["propose", "pass"],
     "commons_accept": ["accept", "pass"],
     "horror_speak": ["speak", "ask_rule", "pass"],
+    "station_act": ["act", "hold"],
 }
 
 SCHEMA_TEXT = {
@@ -106,6 +109,11 @@ SCHEMA_TEXT = {
     "badge": '{"kind": "pass_badge", "target": 座位号} 或 {"kind": "destroy"}',
     "commons_declare": '{"kind": "declare", "amount": 数字}',
     "commons_take": '{"kind": "take", "amount": 数字}',
+    "station_act": ('{"kind": "act", "claim_at": 分钟数或null, '
+                    '"report": {"remaining": 数字, "ready": true}, '
+                    '"advise": {"cabin": "北/中/南", "suggest": "defer|go|skip"}, '
+                    '"sabotage": {"cabin": "北/中/南"} 或 null, '
+                    '"message": "一句话"}'),
 }
 
 SYSTEM = (
