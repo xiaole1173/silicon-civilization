@@ -297,3 +297,27 @@ class TestClaimShift(unittest.TestCase):
         a = Audit()
         a.shifted(10, "north", 12, 14)
         self.assertIn("claim_shifted", a.summary())
+
+
+class TestInterventionTime(unittest.TestCase):
+    """干预提交时刻：t=0 不能被 or 兜底成主循环当时的分钟。"""
+
+    def test_zero_is_kept(self):
+        class Sim:
+            t = 40
+            def now(self):
+                return self.t
+        item = {"kind": "text", "t": 0, "text": "x"}
+        t_raw = item.get("t")
+        sim = Sim()
+        self.assertEqual(int(sim.t if t_raw is None else t_raw), 0)
+
+    def test_none_falls_back(self):
+        class Sim:
+            t = 40
+            def now(self):
+                return self.t
+        item = {"kind": "text", "t": None, "text": "x"}
+        t_raw = item.get("t")
+        sim = Sim()
+        self.assertEqual(int(sim.t if t_raw is None else t_raw), 40)

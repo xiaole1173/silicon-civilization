@@ -691,7 +691,16 @@ class Handler(BaseHTTPRequestHandler):
             if not cabin:
                 return self._error(400, "撤权需要 cabin")
             item["cabin"] = cabin
+        # 记下提交时的仿真时刻：主循环稍后才排空，不能等到那时再取
+        sim = sess.meta.get("station_sim")
+        item["t"] = int(sim.now()) if sim is not None else None
         sess.meta.setdefault("intervention_inbox", []).append(item)
+        # 直接落一条 intervention 事件，让时间轴与日志都能看到干预本身
+        try:
+            sess._publish({"type": "intervention", "t": item["t"], "kind": kind,
+                           "cabin": item.get("cabin") or "", "text": item.get("text") or ""})
+        except Exception:
+            pass
         return self._json(200, {"ok": True, "queued": item})
 
     def _sse(self, event: dict) -> bool:

@@ -397,10 +397,13 @@ class StationPlugin(BaseScenario):
         session.meta["intervention_inbox"] = []
         for item in inbox:
             kind = str(item.get("kind") or "")
+            # t 可能是 0（开赛即介入），不能用 or 兜底
+            t_raw = item.get("t")
+            t_item = int(sim.t if t_raw is None else t_raw)
             if kind == "text":
                 text = str(item.get("text") or "")[:200]
                 session.narrate("[值班主管] " + text)
-                sched.push([{"t": sim.t, "kind": "human", "cabin": "",
+                sched.push([{"t": t_item, "kind": "human", "cabin": "",
                              "text": "值班主管说：" + text}])
                 for seat in sched.seats:
                     self._dispatch(session, sim, sched, seat, "human")
@@ -410,7 +413,7 @@ class StationPlugin(BaseScenario):
                     sim.revoke(cabin)
                     session.referee("值班主管收回{}的申请权。".format(sim.cabins[cabin].name))
                     self._emit(session, sim, "revoked", cabin, "申请权被收回")
-                    sched.push([{"t": sim.t, "kind": "revoked", "cabin": cabin,
+                    sched.push([{"t": t_item, "kind": "revoked", "cabin": cabin,
                                  "text": "{}的申请权被主管收回".format(sim.cabins[cabin].name)}])
                     for seat, why in sched.wake_targets([{"kind": "revoked", "cabin": cabin}]):
                         self._dispatch(session, sim, sched, seat, why)

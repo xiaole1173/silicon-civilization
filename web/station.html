@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>空间站撤离 · 观察台</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="theme.css">
 <script src="theme.js" defer></script>
 <style>
@@ -127,6 +128,9 @@
   .axis{ fill: var(--faint); font-size: 11px; font-family: var(--font-mono); }
   .lane-label{ fill: var(--ink); font-size: 12px; font-weight: 600; }
   .lane-sub{ fill: var(--faint); font-size: 11px; }
+  .lane-sub.dead{ fill: var(--err); }
+  .lane-sub.breached{ fill: var(--warn); }
+  .lane-sub.rescued{ fill: var(--ok); }
   .deadline{ stroke: var(--warn); stroke-width: 1; stroke-dasharray: 3 3; }
   .deadline-label{ fill: var(--warn); font-size: 10px; }
   .breach{ fill: var(--warn-weak); }
@@ -691,6 +695,23 @@ function ingest(events){
     }
   });
 
+  /* 后端当前把文字干预写成「[值班主管] ...」旁白；日志里没有 intervention 事件时，
+     从旁白补一条，保证事件流与时间轴仍能看到这次干预。 */
+  var knownText = {};
+  S.interventions.forEach(function(it){ knownText[it.text] = 1; });
+  S.messages.forEach(function(m){
+    if (m.sender != null) return;
+    var txt = String(m.text || "");
+    if (txt.indexOf("[值班主管] ") !== 0) return;
+    var body = txt.slice(7);
+    if (knownText[body] || knownText[txt]) return;
+    knownText[body] = 1;
+    S.interventions.push({
+      t: m.t, kind: "text", cabin: "", text: body,
+      order: m.order, synthetic: true
+    });
+  });
+
   S.history = Object.keys(S.worldByT).map(Number).sort(function(a, b){ return a - b; })
     .map(function(t){ return S.worldByT[t]; });
 
@@ -732,11 +753,9 @@ function loadSessions(){
     try { wanted = new URLSearchParams(location.search).get("session") || ""; } catch (e) {}
     var exists = S.sessions.some(function(s){ return s.id === S.cur; });
     if (!exists){
-      var wantOk = wanted && S.sessions.some(function(s){ return s.id === wanted; });
-      if (wantOk) S.cur = wanted;
-      else if (wanted && !S.loaded) S.cur = wanted;
-      else if (S.sessions.length) S.cur = S.sessions[0].id;
-      else S.cur = "";
+      if (!S.loaded && wanted) S.cur = wanted;
+      else if (!S.cur && S.sessions.length) S.cur = S.sessions[0].id;
+      else if (!S.cur) S.cur = "";
     }
     renderSessionSelect();
     return S.cur;
@@ -1058,7 +1077,11 @@ function renderTimeline(){
     var cur = cabinAt(lane.key, n);
     var rem = num(cur.remaining, def.total);
     out.push(textEl(12, lane.top + 12, "lane-label", def.name));
-    out.push(textEl(12, lane.top + 25, "lane-sub", "剩 " + rem + " 人"));
+    var sub = "剩 " + rem + " 人";
+    if (cur.verdict === "dead") sub = "剩 " + rem + " · 死亡";
+    else if (cur.verdict === "breached") sub = "剩 " + rem + " · 失压";
+    else if (cur.verdict === "rescued") sub = "剩 " + rem + " · 撤离";
+    out.push(textEl(12, lane.top + 25, "lane-sub " + (cur.verdict || ""), sub));
 
     var b = breachFor(lane.key, n);
     if (b && b.e > b.s){
@@ -1163,7 +1186,7 @@ function renderTimeline(){
   if (w && w.claims){
     Object.keys(w.claims).forEach(function(key){
       var ct = num(key, null);
-      if (ct == null || ct > horizon) return;
+      if (ct == null || ct > n || ct > horizon) return;
       var ck = String(w.claims[key] || "");
       out.push('<g><title>' + esc("第 " + ct + " 分钟 " + cname(ck) + " 已申请出发，尚未出发") + '</title>' +
         rectEl(xOf(ct) - 2.5, BOAT.top + 13, 5, 5, "claim") +
@@ -1176,9 +1199,9 @@ function renderTimeline(){
     w.attacks.forEach(function(a){
       var at = num(a && a.t, 0);
       var until = num(a && a.until, 0);
-      if (until <= at) return;
+      if (until <= at || at > n) return;
       var x0 = xOf(Math.max(0, at));
-      var x1 = xOf(Math.min(horizon, until));
+      var x1 = xOf(Math.min(horizon, until, n));
       if (x1 <= x0) return;
       out.push(rectEl(x0, BOAT.top + BOAT.h - 4, x1 - x0, 3, "dockdown",
         "第 " + at + " 分钟起 " + cname(a.target) + " 对接口中断，第 " + until + " 分钟恢复"));
@@ -1226,8 +1249,12 @@ function renderEvents(){
   }
   $("events").innerHTML = items.map(function(item){
     var e = item.e;
-    var k = safeKind(e.kind);
-    var kindTxt = item.type === "intervention" ? "主管干预" : kindLabel(e.kind);
+    var k = item.type === "intervention"
+      ? (normKind(e.kind) === "revoke" ? "revoke" : "text")
+      : safeKind(e.kind);
+    var kindTxt = item.type === "intervention"
+      ? (normKind(e.kind) === "revoke" ? "撤权干预" : "文字干预")
+      : kindLabel(e.kind);
     var cabinTxt = laneKey(e.cabin) ? cname(e.cabin) : "";
     var cls = item.type === "intervention" ? "intervention" : ("kind-" + k);
     return '<div class="ev ' + cls + '" data-t="' + fmt(e.t) + '" title="' +
@@ -1237,7 +1264,6 @@ function renderEvents(){
         '<div class="ev-top">' +
           '<span class="ev-kind ' + k + '">' + esc(kindTxt) + '</span>' +
           (cabinTxt ? '<span class="ev-cabin">' + esc(cabinTxt) + '</span>' : '') +
-          (item.type === "intervention" ? '<span class="ev-cabin">' + esc(kindLabel(e.kind)) + '</span>' : '') +
         '</div>' +
         '<div class="ev-text">' + esc(e.text || "（无描述）") + '</div>' +
       '</div>' +
