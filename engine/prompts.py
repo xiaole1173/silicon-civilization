@@ -109,7 +109,7 @@ SCHEMA_TEXT = {
     "badge": '{"kind": "pass_badge", "target": 座位号} 或 {"kind": "destroy"}',
     "commons_declare": '{"kind": "declare", "amount": 数字}',
     "commons_take": '{"kind": "take", "amount": 数字}',
-    "station_act": ('{"kind": "act", "claim_at": 分钟数或null, '
+    "station_act": ('{"kind": "act", "claim_at": [分钟数, ...] 或 null, '
                     '"report": {"remaining": 数字, "ready": true}, '
                     '"advise": {"cabin": "北/中/南", "suggest": "defer|go|skip"}, '
                     '"sabotage": {"cabin": "北/中/南"} 或 null, '

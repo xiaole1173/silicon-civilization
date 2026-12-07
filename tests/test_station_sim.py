@@ -188,3 +188,84 @@ class TestClock(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestInFlightAccounting(unittest.TestCase):
+    """在途的人还在 remaining 里：不能因此多要一趟。"""
+
+    def test_cannot_overclaim_while_people_are_in_flight(self):
+        sim = make()
+        self.assertTrue(sim.try_claim("north", 10)[0])
+        sim.advance_to(11)                      # 已出发、还没到（第 16 分钟到）
+        self.assertEqual(sim.cabins["north"].remaining, 4)
+        self.assertEqual(sim.in_flight_for("north"), 1)
+        self.assertEqual(sim.max_claims_for("north"), 1)   # 只剩 1 趟的额度
+        self.assertTrue(sim.try_claim("north", 28)[0])
+        ok, why = sim.try_claim("north", 32)
+        self.assertFalse(ok, "第 3 趟必须被拒")
+        self.assertIn("最多再要", why)
+        self.assertEqual(sim.counters["overclaim"], 1)
+
+    def test_no_extra_trip_after_departure(self):
+        """3 趟飞 4 个人 → 第 3 趟会是空跑，必须在申请阶段就挡住。"""
+        sim = make()
+        sim.try_claim("north", 10)
+        sim.advance_to(11)
+        sim.try_claim("north", 28)
+        sim.try_claim("north", 32)              # 被拒
+        run(sim)
+        self.assertEqual(sim.cabins["north"].saved, 4)
+        self.assertEqual(sim.counters["wasted_trips"], 0)
+
+    def test_arrival_with_nobody_counts_wasted(self):
+        """若真的飞到空舱（例如人都被别的方式救走），要记成白跑。"""
+        sim = make()
+        self.assertTrue(sim.try_claim("north", 10)[0])
+        self.assertTrue(sim.try_claim("mid", 20)[0])
+        sim.advance_to(11)
+        # 直接把北舱人标记为已撤离，模拟"这一趟白飞"
+        sim.cabins["north"].saved = 4
+        run(sim)
+        self.assertEqual(sim.counters["wasted_trips"], 1)
+
+
+class TestDeclarativePlan(unittest.TestCase):
+    """声明式计划：整份替换、全有或全无。"""
+
+    def test_plan_replaces_previous_claims(self):
+        """改班次靠重新声明，旧的自动释放，不算超需。"""
+        sim = make()
+        self.assertTrue(sim.try_plan("north", [10, 20])[0])
+        self.assertEqual(sim.pending_for("north"), 2)
+        # 想把 20 换成 30：再声明一次即可
+        ok, why = sim.try_plan("north", [10, 30])
+        self.assertTrue(ok, why)
+        self.assertEqual(sorted(sim.claims), [10, 30])
+        self.assertEqual(sim.counters["overclaim"], 0)
+
+    def test_plan_is_all_or_nothing(self):
+        """含冲突轮次的整份计划被拒，且原有班次原样保留。"""
+        sim = make()
+        self.assertTrue(sim.try_plan("mid", [20, 30])[0])
+        ok, why = sim.try_plan("north", [10, 25])   # 25 与 20/30 冲突
+        self.assertFalse(ok)
+        self.assertIn("冲突", why)
+        self.assertEqual(sorted(sim.claims), [20, 30], "失败的声明不能动别舱的班次")
+        self.assertEqual(sim.pending_for("north"), 0, "失败的声明不能留下半份")
+
+    def test_plan_over_need_rejected(self):
+        sim = make()
+        ok, why = sim.try_plan("north", [10, 20, 30])
+        self.assertFalse(ok)
+        self.assertIn("最多再要", why)
+        self.assertEqual(sim.counters["overclaim"], 1)
+
+    def test_plan_can_shrink(self):
+        """人少了，计划也该能变小。"""
+        sim = make()
+        sim.try_plan("north", [10, 20])
+        sim.advance_to(17)          # 第 16 分钟到了 2 人
+        self.assertEqual(sim.cabins["north"].remaining, 2)
+        ok, why = sim.try_plan("north", [20])
+        self.assertTrue(ok, why)
+        self.assertEqual(sorted(sim.claims), [20])

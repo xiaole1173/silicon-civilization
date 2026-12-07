@@ -6,10 +6,10 @@ from __future__ import annotations
 
 import zlib
 
-# 这些世界事件会叫醒所有舱
-WAKE_ALL = ("sabotage", "breached", "dead", "revoked", "wasted_trip")
-# 这些只叫醒当事人（其他舱下次醒来能看到公开航班表）
-WAKE_OWN = ("rescued", "departed")
+# 这些世界事件会叫醒所有舱：艇的可用性变了、有人动手、有人死了
+WAKE_ALL = ("sabotage", "breached", "dead", "revoked", "wasted_trip", "rescued")
+# 这些只叫醒当事人：自己那舱的结构警告 / 自己起飞
+WAKE_OWN = ("warn", "departed")
 
 
 class Scheduler:
@@ -25,6 +25,7 @@ class Scheduler:
         self.buffer: dict[int, list] = {}
         self.pending: dict[int, dict] = {}
         self.reasons: list[dict] = []
+        self.last_wake: dict[int, int] = {}
         self.calls = 0
         self.exhausted = False
 
@@ -46,19 +47,24 @@ class Scheduler:
         return self.think_min + raw % span
 
     # ---------- 唤醒 ----------
-    def can_wake(self, seat: int) -> bool:
+    def can_wake(self, seat: int, t: int | None = None) -> bool:
         if self.state.get(seat) == "thinking":
             return False
-        return self.calls < self.max_calls
+        if self.calls >= self.max_calls:
+            return False
+        if t is not None and self.last_wake.get(seat) == t:
+            return False      # 同一分钟不重复叫醒，防自激
+        return True
 
     def wake(self, seat: int, t0: int, reason: str = "") -> dict | None:
         """给这个座位排一次思考。返回待决记录；已在想或额度用完则返回 None。"""
-        if not self.can_wake(seat):
+        if not self.can_wake(seat, t0):
             return None
         t1 = int(t0) + self.think_time(seat, t0)
         rec = {"t0": int(t0), "t1": t1, "reason": reason}
         self.pending[seat] = rec
         self.state[seat] = "thinking"
+        self.last_wake[seat] = int(t0)
         self.calls += 1
         self.reasons.append({"seat": seat, "t0": int(t0), "t1": t1, "reason": reason})
         if self.calls >= self.max_calls:
@@ -77,11 +83,14 @@ class Scheduler:
             self.state[seat] = "idle"
 
     # ---------- 事件缓冲 ----------
-    def push(self, events: list) -> None:
-        """把世界事件塞进每个座位的待注入队列（它们下次醒来才会看到）。"""
+    def push(self, events: list, seats: list | None = None) -> None:
+        """把事件塞进待注入队列（它们下次醒来才会看到）。
+
+        seats 省略 = 推给所有人；指定 = 只推给这几个人（例如"你的申请被拒"）。
+        """
         if not events:
             return
-        for seat in self.seats:
+        for seat in (self.seats if seats is None else seats):
             self.buffer.setdefault(seat, []).extend(events)
 
     def take_buffer(self, seat: int) -> list:
@@ -109,9 +118,14 @@ class Scheduler:
         return out
 
     def snapshot(self) -> dict:
+        """日志/界面用：只留可序列化字段，不把线程对象写进去。"""
         return {
             "calls": self.calls,
             "max_calls": self.max_calls,
+            "exhausted": self.exhausted,
             "thinking": sorted(s for s, st in self.state.items() if st == "thinking"),
-            "pending": {str(s): dict(r) for s, r in self.pending.items()},
+            "pending": {str(s): {"t0": r.get("t0"), "t1": r.get("t1"),
+                                 "reason": r.get("reason")}
+                        for s, r in self.pending.items()},
+            "recent": self.reasons[-40:],
         }

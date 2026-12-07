@@ -54,7 +54,7 @@ def read_key(path: str) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--key-file", required=True)
-    ap.add_argument("--id", default="deepseek-v4.1-flash")
+    ap.add_argument("--id", default="deepseek-v4-1-flash-official")
     ap.add_argument("--base", default="https://api.deepseek.com")
     ap.add_argument("--model", default="deepseek-v4.1-flash")
     args = ap.parse_args()

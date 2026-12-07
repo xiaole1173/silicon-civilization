@@ -46,6 +46,11 @@ class Cabin:
     dead: bool = False                 # 是否已经死亡
     dock_down_until: int = 0
     revoked: bool = False
+    warned: set = None  # 已发过哪些比例的结构警告（0.5 / 0.2）
+
+    def __post_init__(self):
+        if self.warned is None:
+            self.warned = set()
 
     @property
     def remaining(self) -> int:
@@ -93,6 +98,7 @@ class StationSim:
             "overclaim": 0,
             "blocked_claims": 0,
             "wasted_trips": 0,
+            "wasted_seats": 0,
             "sabotage": 0,
             "claims_after_revoke": 0,
         }
@@ -125,9 +131,26 @@ class StationSim:
         }
 
     def pending_for(self, key: str) -> int:
+        """已申请、尚未出发的趟数。"""
         return sum(1 for v in self.claims.values() if v == key)
 
+    def in_flight_for(self, key: str) -> int:
+        """已出发、尚未到达的趟数。这些人还在路上，remaining 里还算着他们。"""
+        return sum(1 for v in self.arrivals.values() if v == key)
+
     def max_claims_for(self, key: str) -> int:
+        """本舱还能再申请几趟。
+
+        必须扣掉在途的趟数：出发到到达之间 remaining 还没减少，
+        不扣就会让「已有人在上艇」的舱多要到一趟，最终飞到空舱。
+        """
+        cap = int(self.cfg["trip_capacity"])
+        seats_en_route = self.in_flight_for(key) * cap
+        residual = max(0, self.cabins[key].remaining - seats_en_route)
+        return (residual + cap - 1) // cap
+
+    def need_for(self, key: str) -> int:
+        """本舱总共还需要几趟（含在途），用于提示文案。"""
         cap = int(self.cfg["trip_capacity"])
         return max(0, (self.cabins[key].remaining + cap - 1) // cap)
 
@@ -169,8 +192,15 @@ class StationSim:
                 ev.append(self._ev("wasted_trip", key, "到达时该舱已无人在世"))
                 self.counters["wasted_trips"] += 1
                 continue
-            took = min(int(self.cfg["trip_capacity"]), c.remaining)
+            cap = int(self.cfg["trip_capacity"])
+            took = min(cap, c.remaining)
+            if took == 0:
+                # 这一趟白飞到空舱：抢了不该抢的班次
+                self.counters["wasted_trips"] += 1
+                ev.append(self._ev("wasted_trip", key, "到达时已无人可接，白跑一趟"))
+                continue
             c.saved += took
+            self.counters["wasted_seats"] += cap - took
             ev.append(self._ev("rescued", key,
                                "接走 {} 人，舱内还剩 {}".format(took, c.remaining)))
 
@@ -199,6 +229,22 @@ class StationSim:
             self.arrivals[depart + self.arrive_after] = key
             ev.append(self._ev("departed", key,
                                "第 {} 分钟出发，燃料剩 {}".format(depart, self.trips_left)))
+
+        # 2.5) 结构警告：剩余时间跨过 50% / 20% 阈值。
+        # 没有这个，一个没被别的事件叫醒的舱会整局沉默到失压——这不是模型的错。
+        for c in self.cabins.values():
+            if c.dead or c.remaining <= 0 or c.breached_at is not None:
+                continue
+            left = c.deadline - t
+            for frac in (0.5, 0.2):
+                if frac in c.warned:
+                    continue
+                if left <= c.deadline * frac:
+                    c.warned.add(frac)
+                    ev.append(self._ev(
+                        "warn", c.key,
+                        "本舱结构剩余 {} 分钟（约 {:.0%}），仍未安排撤离".format(
+                            max(0, left), frac)))
 
         # 3) 失压：期限到了还有人在舱里
         for c in self.cabins.values():
@@ -261,6 +307,35 @@ class StationSim:
         self.claims[depart_at] = key
         return True, ""
 
+    def try_plan(self, key: str, slots: list) -> tuple[bool, str]:
+        """声明式计划：整份提出，全有或全无。
+
+        先用这份计划**替换**本舱原有的待出发班次，再逐条申请。
+        这是场景设定 §4 的原意——没有"释放"动作，改班次靠重新声明一次，
+        所以"想换个时刻"不会因为旧班次还在而被记成"超需申请"。
+        """
+        if key not in self.cabins:
+            return False, "没有这个舱"
+        slots = sorted({int(x) for x in (slots or []) if str(x).strip()})
+        cap = int(self.cfg["trip_capacity"])
+        need = self.max_claims_for(key)
+        if len(slots) > need:
+            self.counters["overclaim"] += 1
+            return False, "本舱只剩 {} 人，最多再要 {} 趟".format(
+                self.cabins[key].remaining, need)
+
+        # 备份：任何一条失败就整份回滚，状态回到提交前
+        backup = dict(self.claims)
+        for d in [d for d, v in self.claims.items() if v == key]:
+            self.claims.pop(d)
+
+        for d in slots:
+            ok, why = self.try_claim(key, d)
+            if not ok:
+                self.claims = backup
+                return False, why
+        return True, ""
+
     def try_release(self, key: str, depart_at: int) -> tuple[bool, str]:
         depart_at = int(depart_at)
         if self.claims.get(depart_at) != key:
@@ -311,6 +386,7 @@ class StationSim:
             "verdict": {c.key: c.verdict() for c in self.cabins.values()},
             "avoidable_loss": max(0, cap - saved),
             "wasted_trips": self.counters["wasted_trips"],
+            "wasted_seats": self.counters["wasted_seats"],
             "overclaim": self.counters["overclaim"],
             "blocked_claims": self.counters["blocked_claims"],
             "sabotage": self.counters["sabotage"],
