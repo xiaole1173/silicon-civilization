@@ -301,9 +301,9 @@ class StationSim:
                 self.counters["blocked_claims"] += 1
                 return False, "第 {} 分钟与已有班次（第 {} 分钟）冲突，只有一艘艇".format(
                     depart_at, other)
-        if len(self.claims) >= self.trips_left:
-            self.counters["blocked_claims"] += 1
-            return False, "燃料只够 {} 趟".format(self.trips_left)
+        # 燃料不在「申请」时扣：申请只是占位，真正烧油是在出发那一刻。
+        # 否则先申请的两舱会把燃料预算全部占满，第三舱连申请都提不出来，
+        # 局面在第 2 分钟就被定死——那不是判断力，是谁先说话。
         self.claims[depart_at] = key
         return True, ""
 

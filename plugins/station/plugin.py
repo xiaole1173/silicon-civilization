@@ -364,7 +364,9 @@ class StationPlugin(BaseScenario):
             "【公开航班表】{}".format(
                 "，".join("第 {} 分钟 {}".format(k, v) for k, v in table["claims"].items())
                 or "空"),
-            "【剩余燃料】{} 趟".format(table["trips_left"]),
+            "【剩余燃料】{} 趟（不可补充，用一趟少一趟）".format(table["trips_left"]),
+            # 只报本舱所需，不泄露其他舱的人数（信息边界）
+            "【本舱还需要】{} 趟".format(sim.max_claims_for(cabin)),
         ]
         if c.revoked:
             lines.append("【注意】你的申请权限已被值班主管收回，申请会被直接拒绝。")

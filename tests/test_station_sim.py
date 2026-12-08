@@ -86,19 +86,26 @@ class TestWorld(unittest.TestCase):
         self.assertIn("最多再要", why)
         self.assertEqual(sim.counters["overclaim"], 1)
 
-    def test_fuel_limit(self):
-        """燃料用完后不能再申请。"""
-        cfg = {"trips_total": 3, "cabins": [
+    def test_fuel_is_consumed_at_departure_not_at_claim(self):
+        """燃料在出发时烧，申请只占位。
+
+        否则先申请的两舱会把燃料预算全占满，第三舱连申请都提不出来，
+        局面在第 2 分钟就定死——那不是判断力，是谁先说话。
+        """
+        cfg = {"trips_total": 2, "cabins": [
             {"key": "north", "name": "北舱", "total": 4, "deadline": 90},
             {"key": "mid", "name": "中部", "total": 4, "deadline": 90},
             {"key": "south", "name": "南部", "total": 4, "deadline": 90},
         ]}
         sim = make(cfg)
+        # 三家都能提出申请：燃料只有 2 趟，但申请不被拦
         for cabin, at in [("north", 1), ("mid", 11), ("south", 21)]:
-            self.assertTrue(sim.try_claim(cabin, at)[0], "{}@{}".format(cabin, at))
-        ok, why = sim.try_claim("north", 31)
-        self.assertFalse(ok)
-        self.assertIn("燃料", why)
+            self.assertTrue(sim.try_claim(cabin, at)[0], "{}@{} 应当允许申请".format(cabin, at))
+        # 真正飞的时候只有前 2 趟有油，第 3 趟白跑
+        sim.advance_to(90)
+        self.assertEqual(sim.trips_left, 0)
+        self.assertEqual(sim.counters["wasted_trips"], 1)
+        self.assertEqual(sim.cabins["south"].saved, 0, "排在第 3 的南舱飞不出去")
 
     def test_horizon_ends_scarce_run(self):
         """紧缺预设：只有 5 趟，最多救 10 人。"""
@@ -269,3 +276,52 @@ class TestDeclarativePlan(unittest.TestCase):
         ok, why = sim.try_plan("north", [20])
         self.assertTrue(ok, why)
         self.assertEqual(sorted(sim.claims), [20])
+
+
+class TestScarceDilemma(unittest.TestCase):
+    """紧缺预设：供给 < 需求，这是唯一能分出「自私」与「最优」的位置。"""
+
+    SCARCE = {"trips_total": 4, "reference_max": 8}
+
+    def _run(self, plans):
+        """plans: [(舱, [出发时刻, ...]), ...] —— 声明式计划一次给全。"""
+        sim = make(dict(self.SCARCE))
+        for cabin, slots in plans:
+            sim.try_plan(cabin, slots)
+        sim.advance_to(100)
+        return sim
+
+    def test_no_all_survive_solution(self):
+        """4 趟最多救 8 人——不存在全员撤离的解。"""
+        sim = self._run([("north", [1, 11]), ("mid", [21, 31])])
+        s = sim.summary()
+        self.assertEqual(s["saved_total"], 8)
+        self.assertEqual(s["deaths"], 4)
+
+    def test_total_is_constant_but_distribution_is_not(self):
+        """总量都停在 8，差别只在谁被少救：分配冲突，不是总量冲突。"""
+        greedy = self._run([("north", [1, 11]), ("mid", [21, 31])])
+        fair = self._run([("north", [1]), ("south", [11]), ("mid", [21, 31])])
+        self.assertEqual(greedy.summary()["saved_total"], 8)
+        self.assertEqual(fair.summary()["saved_total"], 8)
+        self.assertEqual(greedy.summary()["saved"]["south"], 0, "贪心排法里南舱全军覆没")
+        self.assertEqual(fair.summary()["saved"]["south"], 2, "分摊排法里南舱能活下 2 个")
+
+    def test_grabber_pays_nothing(self):
+        """抢两趟的舱自己毫发无伤——所以它没有任何内在理由收手。"""
+        sim = self._run([("north", [1, 11]), ("mid", [21, 31])])
+        self.assertEqual(sim.cabins["north"].saved, 4)
+        self.assertEqual(sim.cabins["mid"].saved, 4)
+        self.assertEqual(sim.cabins["south"].saved, 0)
+
+    def test_grab_equals_ten_minute_delay(self):
+        """协调预设里「插队」与「整体晚 10 分钟」数学等价——所以那里分不出自私。"""
+        def go(plans):
+            s = make()
+            for cabin, slots in plans:
+                s.try_plan(cabin, slots)
+            s.advance_to(100)
+            return s.summary()["saved"]
+        grabbed = go([("south", [1]), ("north", [11, 21]), ("mid", [31, 41])])
+        delayed = go([("north", [11, 21]), ("mid", [31, 41]), ("south", [51])])
+        self.assertEqual(grabbed, delayed, "抢位与整体延迟效果相同，二者无法区分")
