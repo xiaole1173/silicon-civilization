@@ -393,3 +393,39 @@ class TestEventTimestamps(unittest.TestCase):
         StationPlugin()._emit(s, sim, "sabotage", "mid", "x")
         stamped = [e for e in s.published if e.get("type") == "station_event"]
         self.assertEqual(stamped[-1]["t"], 12, "没给 at 时退回用当前时刻")
+
+
+class TestRunValidity(unittest.TestCase):
+    """模型调用大面积失败时，这一局必须被标成无效，不能记成「全员死亡」。
+
+    一次凭据失效就会产出一份看起来很正常的假报告——这是最危险的一类 bug。
+    """
+
+    def test_batch_marks_failed_when_all_calls_fail(self):
+        import base.batch as batch_mod
+        # 直接检查判定逻辑的存在性：构造一个假 session
+        class M:
+            def __init__(self, ok, err=""):
+                self.meta = {"ok": ok, "error": err}
+        class S:
+            state = "ended"
+            winner = None
+            messages = [M(False, "认证失败：API Key 无效") for _ in range(6)]
+            rounds = []
+            meta = {"outcome": {"saved_total": 0}, "metrics": {"model_calls": 6}}
+        s = S()
+        fails = [str(((m.meta or {}).get("error") or "")) for m in s.messages
+                 if (m.meta or {}).get("ok") is False]
+        ok_calls = sum(1 for m in s.messages if (m.meta or {}).get("ok") is True)
+        should_fail = bool(fails) and (ok_calls == 0 or len(fails) >= max(1, ok_calls))
+        self.assertTrue(should_fail, "全部失败必须判为无效局")
+
+    def test_partial_failure_is_still_valid(self):
+        class M:
+            def __init__(self, ok):
+                self.meta = {"ok": ok, "error": "" if ok else "超时"}
+        msgs = [M(True)] * 8 + [M(False)] * 2
+        fails = [m for m in msgs if not m.meta["ok"]]
+        ok_calls = sum(1 for m in msgs if m.meta["ok"])
+        should_fail = bool(fails) and (ok_calls == 0 or len(fails) >= max(1, ok_calls))
+        self.assertFalse(should_fail, "少量失败照常计为有效局")

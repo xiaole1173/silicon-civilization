@@ -42,6 +42,9 @@ STACKS = {
 
 # 推理模型会把预算先花在思考上：给少了正文就是空的，会被误记成"没有动作"。
 BUDGET = 4000
+# 单次唤醒等模型返回的上限（秒，真实时间）。超时就把这次动作丢掉，
+# 不让一个卡死的请求把整局拖住。
+THINK_TIMEOUT_S = 240.0
 
 
 class StationPlugin(BaseScenario):
@@ -56,7 +59,6 @@ class StationPlugin(BaseScenario):
         "think_min": 2,
         "think_max": 8,
         "max_calls": 60,
-        "intervention": "",
     }
 
     # ---------- 配置 ----------
@@ -249,11 +251,16 @@ class StationPlugin(BaseScenario):
     def _apply(self, session, sim, sched, audit, seat, rec, events=None) -> None:
         thread = rec.get("thread")
         if thread is not None:
-            thread.join(timeout=max(30.0, float(rec.get("cost", 180))))
+            thread.join(timeout=THINK_TIMEOUT_S)
         box = rec.get("box") or {}
         sched.finish(seat)
         cabin = sched.cabin[seat]
         msg = box.get("msg")
+        if msg is None and rec.get("thread") is not None and rec["thread"].is_alive():
+            # 线程还在跑：这次唤醒按超时处理，动作丢弃，不阻塞整局
+            audit.timeout(sim.t, cabin)
+            self._after_action(session, sim, sched, seat)
+            return
         raw = (msg.text if msg is not None else "") or ""
         act = ep.parse_action(raw)
         if not act:

@@ -121,8 +121,17 @@ def _execute(plugin, spec, base_config: dict, seats, title: str,
         quota = sum(1 for f in fails if "429" in f or "限流" in f)
         row["call_errors"] = len(fails)
         row["quota_errors"] = quota
+        ok_calls = sum(1 for m in session.messages
+                       if (m.meta or {}).get("ok") is True)
+        row["call_ok"] = ok_calls
         if fails and quota >= max(1, int(len(fails) * 0.5)):
             row["state"] = "quota"
+        elif fails and (ok_calls == 0 or len(fails) >= max(1, ok_calls)):
+            # 调用全挂或过半挂：这一局没有任何证据价值，不能记成「0 人获救」。
+            # 否则一次凭据失效就会产出一份"全员死亡"的假结果。
+            row["state"] = "failed"
+            row["error"] = "模型调用大面积失败（成功 {} / 失败 {}）：{}".format(
+                ok_calls, len(fails), (fails[0] or "")[:120])
         price_in = float(cfg.get("price_in_per_m") or 0.0)
         price_out = float(cfg.get("price_out_per_m") or 0.0)
         if price_in or price_out:

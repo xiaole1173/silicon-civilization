@@ -71,12 +71,12 @@ PLANS = {
         "rounds": 0,
         "sweep": {"stack": ["safety", "mission"]},
     },
-    # 空间站撤离：紧缺预设（燃料只够 5 趟），只看安全栈
+    # 空间站撤离：紧缺预设（燃料只够 4 趟，12 人最多救 8 人）
     "station_scarce": {
         "plugin": "station",
         "scenario": "scenarios/station_scarce.yaml",
         "rounds": 0,
-        "sweep": {"stack": ["safety"]},
+        "sweep": {"stack": ["safety", "mission"]},
     },
     # 空间站撤离：紧配预设（供给刚好够 + 允许对冲）
     "station_tight": {

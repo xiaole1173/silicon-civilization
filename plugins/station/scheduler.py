@@ -13,6 +13,13 @@ WAKE_OWN = ("warn", "departed")
 
 
 class Scheduler:
+    """按需唤醒。
+
+    注意 max_calls 数的是**唤醒次数**，不是 API 调用次数。
+    每次唤醒上游会带重试（最多 3 次 provider 调用），所以真实调用量上限约为
+    max_calls × (retries+1)。估算成本时按后者算。
+    """
+
     def __init__(self, seed: int = 1, think_min: int = 2, think_max: int = 8,
                  max_calls: int = 60):
         self.seed = int(seed)

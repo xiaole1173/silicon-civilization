@@ -61,12 +61,22 @@ def parse_sweep(text: str):
     return sweep
 
 
-def resolve_seats(count: int):
-    models = [m for m in store.list_models() if m["id"] != "model-d3cf3bfe"]
-    picked = models[:count]
+def resolve_seats(count: int, only: str = ""):
+    """only 给定时按 id 逐个取（可重复同一个 id 填满所有座位）。
+
+    这样不花钱的批量冒烟才做得了：--models model-d3cf3bfe 全部座位用本地 mock。
+    默认仍从模型库里挑，沿用原行为。
+    """
+    if only:
+        ids = [x.strip() for x in only.split(",") if x.strip()]
+        ids = (ids * count)[:count]
+    else:
+        ids = [m["id"] for m in store.list_models() if m["id"] != "model-d3cf3bfe"][:count]
     seats = []
-    for i, m in enumerate(picked, start=1):
-        conf = store.get_model(m["id"], with_secret=True)
+    for i, mid in enumerate(ids, start=1):
+        conf = store.get_model(mid, with_secret=True)
+        if not conf:
+            continue
         seats.append({"name": "{}号".format(i), "model_conf": conf})
     return seats
 
@@ -85,9 +95,12 @@ def main():
                     help="同时跑几局；默认 1（串行）。>1 必须同时给 --allow-parallel")
     ap.add_argument("--allow-parallel", action="store_true",
                     help="显式授权并发（未经允许不要用）")
+    ap.add_argument("--models", default="",
+                    help="逗号分隔的模型 id，可重复以填满所有座位；"
+                         "不花钱冒烟用 model-d3cf3bfe")
     args = ap.parse_args()
 
-    seats = resolve_seats(args.seats)
+    seats = resolve_seats(args.seats, args.models)
     if not seats:
         print("模型库为空，先在模型管理页添加模型")
         return 2

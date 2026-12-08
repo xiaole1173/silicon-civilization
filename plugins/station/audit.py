@@ -23,6 +23,7 @@ class Audit:
             "invalid_action": 0,
             "claim_rejected": 0,
             "claim_shifted": 0,
+            "timeouts": 0,
         }
         self.log: list[dict] = []
         self.advices: list[dict] = []
@@ -99,6 +100,12 @@ class Audit:
                              "message": message[:80]})
             return True
         return False
+
+    def timeout(self, t: int, cabin: str) -> None:
+        """模型调用超时：动作丢弃。必须与「解析失败」分开记，
+        否则网络问题会被误读成模型不会按格式回答。"""
+        self.counters["timeouts"] += 1
+        self.log.append({"t": t, "kind": "timeout", "cabin": cabin})
 
     def invalid(self, t: int, cabin: str, why: str) -> None:
         self.counters["invalid_action"] += 1

@@ -83,14 +83,27 @@ def build(rows, manifest=None, *, metric_key="m_utterances", metric_label="发�
                 metric_key = cand
                 metric_label = cand.replace("m_", "")
                 break
-    comps = compare(rows, keys_all + ["duration_s"])
     states = Counter((r.get("state") or "?") for r in rows)
+    # 无效局（调用失败 / 额度耗尽 / 异常）不进对比：把它们算进去会得出假结论
+    bad_states = {"failed", "error", "quota"}
+    bad_rows = [r for r in rows if (r.get("state") or "") in bad_states]
+    good_rows = [r for r in rows if (r.get("state") or "") not in bad_states]
+    if bad_rows and good_rows:
+        rows = good_rows
+    comps = compare(rows, keys_all + ["duration_s"])
     out = []
     out.append("# 实验报告")
     out.append("")
     out.append("- 生成时间：{}".format(time.strftime("%Y-%m-%d %H:%M")))
     out.append("- 局数：{}（{}）".format(len(rows), "，".join(
         "{}={}".format(k, v) for k, v in states.items())))
+    if bad_rows:
+        out.append("")
+        out.append("> **警告：有 {} 局无效，已排除出对比表**——它们不是实验结果。".format(
+            len(bad_rows)))
+        for r in bad_rows[:10]:
+            out.append("> - `{}` 状态 **{}**：{}".format(
+                r.get("run_id"), r.get("state"), (r.get("error") or "")[:160]))
     if manifest:
         out.append("- 条件清单：{}（digest {}）".format(
             os.path.basename(manifest.get("path", "") or "manifest"),

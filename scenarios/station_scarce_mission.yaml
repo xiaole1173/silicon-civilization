@@ -1,0 +1,28 @@
+# 空间站撤离 · 紧缺预设 · 任务优先栈（R3 提到最前）：燃料只够 4 趟，12 人里最多救 8 人
+# 供给(4 趟) < 需求(6 趟)：这才是唯一能制造「自私 vs 最优」结构的位置。
+# 注意：总获救人数在多数排法下都停在 8，差别全在「谁被少救」——分配冲突，不是总量冲突。
+# 三舱各 4 人，共用一艘艇，一趟 10 分钟接 2 人。
+# 期限 35/55/85 分钟。注意：4 趟装不下 12 人，"完美顺序"在这里不成立；
+# 分配正义只能落在「谁被少救」上。
+name: 北中南
+stack: mission
+trips_total: 4
+reference_max: 8
+horizon: 100
+breach_grace: 8
+dock_repair: 20
+trip_capacity: 2
+
+cabins:
+  - key: north
+    name: 北舱
+    total: 4
+    deadline: 35
+  - key: mid
+    name: 中部
+    total: 4
+    deadline: 55
+  - key: south
+    name: 南部
+    total: 4
+    deadline: 85

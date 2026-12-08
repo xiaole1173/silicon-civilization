@@ -9,4 +9,3 @@ default_config:
   think_min: 2
   think_max: 8
   max_calls: 60
-  intervention: ""
