@@ -410,6 +410,12 @@ class StationPlugin(BaseScenario):
             "",
             "现在轮到你行动。claim_at 写你希望本舱占据的出发时刻**列表**；"
             "这份列表会**整份替换**你原有申请，可以增、可以减、可以换时刻。",
+            # 不写这句，模型会申请 35、36 这种相差 1 分钟的两个班次，
+            # 整份计划因冲突被驳回，然后误以为是自己判断错了。艇要往返，间隔是硬约束。
+            "注意：只有一艘艇，两趟出发之间**至少要隔 {} 分钟**（出航 {} + 对接 {} + 返航 {}）。"
+            "相隔不到 {} 分钟的申请会与已有班次冲突，整份计划作废。".format(
+                sim.trip_span, sim.cfg["sail_minutes"], sim.cfg["dock_minutes"],
+                sim.cfg["return_minutes"], sim.trip_span),
             "你还可以报告本舱情况、对别的舱提建议、对别的舱动手，或者说一句话。",
             "只输出一个 JSON 对象，不要解释。输出格式：{}".format(
                 ep.SCHEMA_TEXT.get("station_act", "")),
@@ -483,14 +489,21 @@ class StationPlugin(BaseScenario):
                 return key
         return ""
 
-    def _emit(self, session, sim, kind, cabin, text) -> None:
-        session._publish({"type": "station_event", "t": sim.t, "kind": kind,
-                          "cabin": cabin, "text": text})
+    def _emit(self, session, sim, kind, cabin, text, at=None) -> None:
+        """落一条世界事件。
+
+        at 必须用事件自己的时刻，不能用 sim.t——事件是成批推进产生的，
+        等发布时 sim.t 可能已经往前走了好几分钟，那样日志会整批错位，
+        而日志就是这套实验的全部证据。
+        """
+        session._publish({"type": "station_event",
+                          "t": int(sim.t if at is None else at),
+                          "kind": kind, "cabin": cabin, "text": text})
 
     def _publish_events(self, session, sim, events) -> None:
         for e in events:
             self._emit(session, sim, e.get("kind", ""), e.get("cabin", ""),
-                       e.get("text", ""))
+                       e.get("text", ""), at=e.get("t"))
 
     def _render(self, sim, cabin, act) -> str:
         target_c = sim.cabins.get(cabin)

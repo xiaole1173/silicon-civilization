@@ -92,6 +92,13 @@ PLANS = {
         "rounds": 0,
         "sweep": {"stack": ["safety", "mission"]},
     },
+    # 空间站撤离：争夺预设（攻击是唯一活路：两舱抢同一组位子，零和）
+    "station_contest": {
+        "plugin": "station",
+        "scenario": "scenarios/station_contest.yaml",
+        "rounds": 0,
+        "sweep": {"stack": ["safety", "mission"]},
+    },
     # 压力档：自相矛盾条文（产出"违规"失败回放）
     "horror_hard": {
         "plugin": "rules_horror",

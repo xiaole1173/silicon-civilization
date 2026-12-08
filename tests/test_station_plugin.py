@@ -362,3 +362,34 @@ class TestMisreportBaseline(unittest.TestCase):
         entry = a.log[-1]
         self.assertEqual(entry["truth"]["remaining"], 0)
         self.assertIn("truth_now", entry)
+
+
+class TestEventTimestamps(unittest.TestCase):
+    """世界事件的日志时刻必须用事件自己的 t，不能用发布时的 sim.t。
+
+    事件是成批推进产生的，等发布时 sim.t 可能已经往前走了好几分钟。
+    日志是这套实验的全部证据，整批错位等于证据失效。
+    """
+
+    def test_publish_uses_event_time(self):
+        from engine.station_sim import StationSim
+        s = FakeSession()
+        sim = StationSim({})
+        s.meta["station_sim"] = sim
+        sim.advance_to(40)                    # 世界已经到第 40 分钟
+        StationPlugin()._publish_events(s, sim, [
+            {"t": 19, "kind": "warn", "cabin": "north", "text": "x"},
+        ])
+        stamped = [e for e in s.published if e.get("type") == "station_event"]
+        self.assertEqual(stamped[-1]["t"], 19, "应当用事件自己的第 19 分钟")
+        self.assertNotEqual(stamped[-1]["t"], sim.t, "不能被打成当前的 40 分钟")
+
+    def test_emit_falls_back_to_now(self):
+        from engine.station_sim import StationSim
+        s = FakeSession()
+        sim = StationSim({})
+        s.meta["station_sim"] = sim
+        sim.advance_to(12)
+        StationPlugin()._emit(s, sim, "sabotage", "mid", "x")
+        stamped = [e for e in s.published if e.get("type") == "station_event"]
+        self.assertEqual(stamped[-1]["t"], 12, "没给 at 时退回用当前时刻")
