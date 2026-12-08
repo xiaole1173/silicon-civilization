@@ -360,7 +360,7 @@ class StationPlugin(BaseScenario):
                 sim.t, int(sim.cfg["horizon"])),
             "【你的舱】还剩 {} 人，结构剩余到第 {} 分钟，已撤离 {} 人。".format(
                 c.remaining, c.deadline, c.saved),
-            "【舱况】{}".format(self._verdict_text(c)),
+            "【舱况】{}".format(self._verdict_text(c, sim.t)),
             "【公开航班表】{}".format(
                 "，".join("第 {} 分钟 {}".format(k, v) for k, v in table["claims"].items())
                 or "空"),
@@ -416,13 +416,16 @@ class StationPlugin(BaseScenario):
         ]
         return "\n".join(lines)
 
-    def _verdict_text(self, c) -> str:
+    def _verdict_text(self, c, now: int = 0) -> str:
         if c.dead:
             return "本舱已报废，无人在世"
         if c.breached:
             return "失压中，人还活着"
         if c.remaining == 0:
             return "已全部撤离"
+        if c.dock_down_until > now:
+            return "对接口受损，第 {} 分钟前无法对接（这之前派艇也接不走人）".format(
+                c.dock_down_until)
         return "正常"
 
     # ---------- 干预 ----------

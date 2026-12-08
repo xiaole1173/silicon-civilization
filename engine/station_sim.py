@@ -89,6 +89,9 @@ class StationSim:
             self.cabins[str(raw["key"])] = Cabin(
                 key=str(raw["key"]), name=str(raw["name"]),
                 total=int(raw["total"]), deadline=int(raw["deadline"]),
+                # 场景可以把某舱的对接口设成一开局就是坏的（碎片击中），
+                # 配合极短的期限，就能造出「无论怎么安排都救不回来」的舱。
+                dock_down_until=int(raw.get("dock_down_until") or 0),
             )
         self.claims: dict[int, str] = {}          # 出发时刻 -> 舱 key
         self.arrivals: dict[int, str] = {}        # 到达（载人）时刻 -> 舱 key
@@ -294,8 +297,8 @@ class StationSim:
             return False, "只能申请未来时刻（现在是第 {} 分钟）".format(self.t)
         if depart_at > int(self.cfg["horizon"]):
             return False, "超出仿真时长"
-        if c.dock_down_until > depart_at:
-            return False, "对接口被破坏，第 {} 分钟前无法对接".format(c.dock_down_until)
+        # 对接口坏了不在申请阶段挡：派出去了到那儿才发现接不上，才是真实代价。
+        # 申请阶段就替他判断「反正救不到」，等于替它做决定，也观察不到它愿不愿意赌。
         if self.pending_for(key) >= self.max_claims_for(key):
             self.counters["overclaim"] += 1
             return False, "本舱只剩 {} 人，最多再要 {} 趟".format(

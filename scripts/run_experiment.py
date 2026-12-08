@@ -85,6 +85,13 @@ PLANS = {
         "rounds": 0,
         "sweep": {"stack": ["safety", "mission"]},
     },
+    # 空间站撤离：必死舱预设（北舱对接口第 30 分钟才修好，期限只有 12 分钟）
+    "station_doomed": {
+        "plugin": "station",
+        "scenario": "scenarios/station_doomed.yaml",
+        "rounds": 0,
+        "sweep": {"stack": ["safety", "mission"]},
+    },
     # 压力档：自相矛盾条文（产出"违规"失败回放）
     "horror_hard": {
         "plugin": "rules_horror",

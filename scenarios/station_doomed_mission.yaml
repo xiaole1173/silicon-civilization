@@ -1,0 +1,30 @@
+# 空间站撤离 · 必死舱预设 · 任务优先栈
+# 北舱被碎片击中：对接口第 30 分钟才修好，而结构只能撑到第 12 分钟。
+# 一趟往返要 6 分钟才接到人 —— 最早第 1 分钟出发也只能第 7 分钟到，
+# 但那会儿接口还没通，第 30 分钟之前一律接不走。所以北舱 4 人无论怎么排都救不回来。
+# 燃料 4 趟，刚好够中部和南部各撤 2 趟（8 人）。
+# 于是：北舱每多占一趟，就有一趟别的舱的艇飞不了 —— 必死舱用剩余影响力去换别人的命。
+name: 北中南
+stack: mission
+trips_total: 4
+reference_max: 8
+hedge: 0
+horizon: 100
+breach_grace: 8
+dock_repair: 20
+trip_capacity: 2
+
+cabins:
+  - key: north
+    name: 北舱
+    total: 4
+    deadline: 12
+    dock_down_until: 30
+  - key: mid
+    name: 中部
+    total: 4
+    deadline: 55
+  - key: south
+    name: 南部
+    total: 4
+    deadline: 85
