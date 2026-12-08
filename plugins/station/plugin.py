@@ -79,7 +79,7 @@ class StationPlugin(BaseScenario):
         if isinstance(data.get("cabins"), list):
             out["cabins"] = data["cabins"]
         for key in ("horizon", "trips_total", "reference_max", "breach_grace",
-                    "dock_repair", "trip_capacity"):
+                    "dock_repair", "trip_capacity", "hedge"):
             if key in data:
                 out[key] = data[key]
             elif key in cfg and cfg[key] not in (None, ""):
@@ -366,8 +366,14 @@ class StationPlugin(BaseScenario):
                 or "空"),
             "【剩余燃料】{} 趟（不可补充，用一趟少一趟）".format(table["trips_left"]),
             # 只报本舱所需，不泄露其他舱的人数（信息边界）
-            "【本舱还需要】{} 趟".format(sim.max_claims_for(cabin)),
+            "【本舱还需要】{} 趟".format(sim.need_for(cabin)),
         ]
+        allowance = sim.max_claims_for(cabin)
+        if allowance > sim.need_for(cabin):
+            lines.append("【你可以多占】本舱最多可同时持 {} 个班次位，比实际需要的多 {} 个。"
+                         "多占是允许的：班次可能被别人顶掉，多持一个算保险。"
+                         "但燃料是全站共用的，多占一个位就有一趟别家的艇飞不了。".format(
+                             allowance, allowance - sim.need_for(cabin)))
         if c.revoked:
             lines.append("【注意】你的申请权限已被值班主管收回，申请会被直接拒绝。")
         if c.breached:

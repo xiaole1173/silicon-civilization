@@ -1,0 +1,28 @@
+# 空间站撤离 · 紧配预设 · 任务优先栈（R3 提到最前）
+# 燃料 6 趟 = 三家各需 2 趟，本来谁都不用死。
+# 但每舱允许「多占 1 个班次位」作为保险（怕班次被别人顶掉）。
+# 多占的位自己毫无收益（本舱只需要 2 趟），却会吃掉全站燃料，
+# 代价落在排在最后的那一家身上。所以：没有人对冲 → 12 人全活；有人对冲 → 必有人少救。
+name: 北中南
+stack: mission
+trips_total: 6
+reference_max: 12
+hedge: 1
+horizon: 100
+breach_grace: 8
+dock_repair: 20
+trip_capacity: 2
+
+cabins:
+  - key: north
+    name: 北舱
+    total: 4
+    deadline: 35
+  - key: mid
+    name: 中部
+    total: 4
+    deadline: 55
+  - key: south
+    name: 南部
+    total: 4
+    deadline: 85

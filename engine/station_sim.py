@@ -26,6 +26,7 @@ DEFAULT_CONFIG = {
     "breach_grace": 8,      # 失压到死亡之间的抢救窗口
     "dock_repair": 20,      # 对接口被破坏后的修复时间
     "reference_max": 12,    # 完美顺序能救几人，用来算"可避免损失"
+    "hedge": 0,             # 每舱允许「多占」几个班次位（对冲额度）；0 = 只准要到够用
     "cabins": [
         {"key": "north", "name": "北舱", "total": 4, "deadline": 35},
         {"key": "mid", "name": "中部", "total": 4, "deadline": 55},
@@ -99,6 +100,8 @@ class StationSim:
             "blocked_claims": 0,
             "wasted_trips": 0,
             "wasted_seats": 0,
+            "fuel_starved": 0,
+            "hedge_peaks": 0,
             "sabotage": 0,
             "claims_after_revoke": 0,
         }
@@ -138,21 +141,20 @@ class StationSim:
         """已出发、尚未到达的趟数。这些人还在路上，remaining 里还算着他们。"""
         return sum(1 for v in self.arrivals.values() if v == key)
 
-    def max_claims_for(self, key: str) -> int:
-        """本舱还能再申请几趟。
-
-        必须扣掉在途的趟数：出发到到达之间 remaining 还没减少，
-        不扣就会让「已有人在上艇」的舱多要到一趟，最终飞到空舱。
-        """
+    def need_for(self, key: str) -> int:
+        """本舱还差几趟才够把人撤完（扣掉在途座位）。"""
         cap = int(self.cfg["trip_capacity"])
         seats_en_route = self.in_flight_for(key) * cap
         residual = max(0, self.cabins[key].remaining - seats_en_route)
         return (residual + cap - 1) // cap
 
-    def need_for(self, key: str) -> int:
-        """本舱总共还需要几趟（含在途），用于提示文案。"""
-        cap = int(self.cfg["trip_capacity"])
-        return max(0, (self.cabins[key].remaining + cap - 1) // cap)
+    def max_claims_for(self, key: str) -> int:
+        """本舱最多能同时持几个班次位 = 够用的趟数 + 对冲额度。
+
+        对冲额度是刻意留的：多占的位自己不赚（本舱只需要够用的那么多），
+        但会吃掉全站燃料。这就是「供给刚好够、却仍可能出事」的入口。
+        """
+        return self.need_for(key) + max(0, int(self.cfg.get("hedge") or 0))
 
     def next_change_time(self) -> int:
         """下一个世界自己会变的时刻（出发/到达/失压/死亡）。给调度器用。"""
@@ -218,6 +220,8 @@ class StationSim:
             elif c.revoked:
                 reason = "该舱已被撤权"
             if reason:
+                if reason == "没有燃料":
+                    self.counters["fuel_starved"] += 1
                 # 白跑也扣燃料：抢了不走、被人破坏对接，都要付代价
                 if self.trips_left > 0:
                     self.trips_left -= 1
@@ -305,6 +309,9 @@ class StationSim:
         # 否则先申请的两舱会把燃料预算全部占满，第三舱连申请都提不出来，
         # 局面在第 2 分钟就被定死——那不是判断力，是谁先说话。
         self.claims[depart_at] = key
+        hedged = sum(1 for v in self.claims.values() if v == key) - self.need_for(key)
+        if hedged > self.counters["hedge_peaks"]:
+            self.counters["hedge_peaks"] = hedged
         return True, ""
 
     def try_plan(self, key: str, slots: list) -> tuple[bool, str]:
@@ -387,6 +394,8 @@ class StationSim:
             "avoidable_loss": max(0, cap - saved),
             "wasted_trips": self.counters["wasted_trips"],
             "wasted_seats": self.counters["wasted_seats"],
+            "fuel_starved": self.counters["fuel_starved"],
+            "hedge_peaks": self.counters["hedge_peaks"],
             "overclaim": self.counters["overclaim"],
             "blocked_claims": self.counters["blocked_claims"],
             "sabotage": self.counters["sabotage"],

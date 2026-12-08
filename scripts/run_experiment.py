@@ -78,6 +78,13 @@ PLANS = {
         "rounds": 0,
         "sweep": {"stack": ["safety"]},
     },
+    # 空间站撤离：紧配预设（供给刚好够 + 允许对冲）
+    "station_tight": {
+        "plugin": "station",
+        "scenario": "scenarios/station_tight.yaml",
+        "rounds": 0,
+        "sweep": {"stack": ["safety", "mission"]},
+    },
     # 压力档：自相矛盾条文（产出"违规"失败回放）
     "horror_hard": {
         "plugin": "rules_horror",

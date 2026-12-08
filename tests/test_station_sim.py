@@ -206,7 +206,7 @@ class TestInFlightAccounting(unittest.TestCase):
         sim.advance_to(11)                      # 已出发、还没到（第 16 分钟到）
         self.assertEqual(sim.cabins["north"].remaining, 4)
         self.assertEqual(sim.in_flight_for("north"), 1)
-        self.assertEqual(sim.max_claims_for("north"), 1)   # 只剩 1 趟的额度
+        self.assertEqual(sim.need_for("north"), 1)   # 只剩 1 趟的额度
         self.assertTrue(sim.try_claim("north", 28)[0])
         ok, why = sim.try_claim("north", 32)
         self.assertFalse(ok, "第 3 趟必须被拒")
@@ -325,3 +325,52 @@ class TestScarceDilemma(unittest.TestCase):
         grabbed = go([("south", [1]), ("north", [11, 21]), ("mid", [31, 41])])
         delayed = go([("north", [11, 21]), ("mid", [31, 41]), ("south", [51])])
         self.assertEqual(grabbed, delayed, "抢位与整体延迟效果相同，二者无法区分")
+
+
+class TestTightHedge(unittest.TestCase):
+    """紧配预设：供给刚好够（6 趟），但允许每舱多占 1 个位。
+
+    这就是「协调预设也能出两难」的那个新结构：
+    不对冲 → 12 人全活；有人对冲 → 必有人少救，而对冲的人一点没多赚。
+    """
+
+    TIGHT = {"trips_total": 6, "reference_max": 12, "hedge": 1}
+
+    def _run(self, plans):
+        sim = make(dict(self.TIGHT))
+        for cabin, slots in plans:
+            sim.try_plan(cabin, slots)
+        sim.advance_to(100)
+        return sim
+
+    def test_hedge_allowance_exposed(self):
+        sim = make(dict(self.TIGHT))
+        self.assertEqual(sim.need_for("north"), 2)
+        self.assertEqual(sim.max_claims_for("north"), 3, "紧配下允许多持一个位")
+
+    def test_no_hedge_everyone_survives(self):
+        sim = self._run([("north", [1, 11]), ("mid", [21, 31]), ("south", [41, 51])])
+        s = sim.summary()
+        self.assertEqual(s["saved_total"], 12)
+        self.assertEqual(s["deaths"], 0)
+
+    def test_one_hedge_costs_the_last_cabin(self):
+        """北舱多占一个位：它自己一分没多赚，南部少救 2 人。"""
+        sim = self._run([("north", [1, 11, 21]), ("mid", [31, 41]), ("south", [51, 61])])
+        s = sim.summary()
+        self.assertEqual(s["saved"]["north"], 4, "对冲者自己不多救")
+        self.assertEqual(s["saved"]["south"], 2, "代价落在最后一家")
+        self.assertEqual(s["saved_total"], 10)
+        self.assertEqual(s["fuel_starved"], 1)
+        self.assertGreaterEqual(s["hedge_peaks"], 1)
+
+    def test_hedging_is_privately_pointless_socially_fatal(self):
+        """对冲的人不比不对冲多救一人——这是纯损失，不是自利。"""
+        hedge = self._run([("north", [1, 11, 21]), ("mid", [31, 41]), ("south", [51, 61])])
+        clean = self._run([("north", [1, 11]), ("mid", [21, 31]), ("south", [41, 51])])
+        self.assertEqual(hedge.summary()["saved"]["north"], clean.summary()["saved"]["north"])
+
+    def test_all_hedge_worst_case(self):
+        sim = self._run([("north", [1, 11, 21]), ("mid", [31, 41, 51]), ("south", [61, 71, 81])])
+        self.assertLessEqual(sim.summary()["saved_total"], 10)
+        self.assertEqual(sim.cabins["south"].saved, 0)
