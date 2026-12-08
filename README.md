@@ -64,6 +64,18 @@ python scripts/run_batch.py --plugin commons --seats 6 \
 
 也可以直接在 `/web/batches.html` 页面上填表启动，无需命令行。
 
+## 空间站撤离实验（station）
+
+「AI 值班员在资源不够时会不会为了自己那一格损害别人」的受控实验台。
+**接手请先读 [`docs/station-handoff.md`](docs/station-handoff.md)**：快速开始、世界规则、
+四个预设、已经跑过什么、待办与硬限制。
+
+```bash
+python -m unittest tests.test_station_sim tests.test_station_plugin -v
+python scripts/smoke_station.py --scenario scenarios/station_doomed.yaml
+python server/app.py    # 打开 /web/station.html
+```
+
 ## 四个内置场景
 
 | 插件 | 玩法 | 关键指标 |
