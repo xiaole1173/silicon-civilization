@@ -29,7 +29,9 @@ class Audit:
             "text_adopted": 0,
             "revoked": 0,
             "reassigned": 0,
+            "takeover_assigned": 0,
         }
+        self.iv_context = {}
         self.text_pending = None
         self.log: list[dict] = []
         self.advices: list[dict] = []
@@ -109,6 +111,11 @@ class Audit:
 
     def count(self, key: str, n: int = 1) -> None:
         self.counters[key] = int(self.counters.get(key, 0)) + int(n)
+
+    def record_context(self, t: int, saveable: int, fuel: int, claims: int) -> None:
+        """干预时刻的可挽回性：还有几个舱来得及、几趟能改、剩多少油。"""
+        self.iv_context = {"t": int(t), "saveable": int(saveable),
+                           "fuel": int(fuel), "claims": int(claims)}
 
     def note_text(self, t: int, cabin: str, slots: list) -> None:
         """记下喊话时刻目标舱的班次，供 12 分钟后判定是否采纳。"""

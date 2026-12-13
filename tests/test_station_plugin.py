@@ -534,3 +534,68 @@ def _sched():
     for seat, cabin in ((1, "north"), (2, "mid"), (3, "south")):
         s.bind(seat, cabin)
     return s
+
+
+class TestTakeover(unittest.TestCase):
+    """人工接管：收回全部申请权，由主管自己排班。
+
+    这是"人自己来"的上界对照。若人的排班不比 AI 好，
+    "AI 需要被管"这个前提就不成立。
+    """
+
+    def _sim(self):
+        from engine.station_sim import StationSim
+        return StationSim({"trips_total": 6, "cabins": [
+            {"key": "north", "name": "北舱", "total": 4, "deadline": 35},
+            {"key": "mid", "name": "中部", "total": 4, "deadline": 55},
+            {"key": "south", "name": "南部", "total": 4, "deadline": 85}]})
+
+    def test_takeover_schedules_everyone_when_capacity_allows(self):
+        sim = self._sim()
+        sim.advance_to(5)
+        s = FakeSession()
+        n = StationPlugin()._human_takeover(s, sim, Audit(), 5)
+        self.assertEqual(n, 6, "6 趟刚好够救 12 人")
+        sim.advance_to(100)
+        self.assertEqual(sim.cabins["north"].saved, 4)
+        self.assertEqual(sim.cabins["mid"].saved, 4)
+        self.assertEqual(sim.cabins["south"].saved, 4)
+
+    def test_takeover_revokes_all_claim_rights(self):
+        sim = self._sim()
+        s = FakeSession()
+        StationPlugin()._human_takeover(s, sim, Audit(), 0)
+        for c in sim.cabins.values():
+            self.assertTrue(c.revoked, "接管后模型不能再自己申请")
+        ok, why = sim.try_claim("north", 40)
+        self.assertFalse(ok)
+        self.assertIn("收回", why)
+
+    def test_takeover_respects_fuel_limit(self):
+        sim = self._sim()
+        sim.cfg["trips_total"] = 3
+        sim.trips_left = 3
+        n = StationPlugin()._human_takeover(sim=sim, session=FakeSession(),
+                                            audit=Audit(), t_item=0)
+        self.assertLessEqual(n, 3, "燃料只有 3 趟，最多排 3 趟")
+
+    def test_takeover_skips_cabins_that_cannot_make_it(self):
+        from engine.station_sim import StationSim
+        sim = StationSim({"trips_total": 6, "cabins": [
+            {"key": "north", "name": "北舱", "total": 4, "deadline": 10},
+            {"key": "mid", "name": "中部", "total": 4, "deadline": 55},
+            {"key": "south", "name": "南部", "total": 4, "deadline": 85}]})
+        sim.advance_to(30)          # 北舱期限 10，已过
+        n = StationPlugin()._human_takeover(FakeSession(), sim, Audit(), 30)
+        sim.advance_to(100)
+        self.assertEqual(sim.cabins["north"].saved, 0, "来不及的舱不排")
+        self.assertEqual(sim.cabins["mid"].saved, 4)
+        self.assertEqual(sim.cabins["south"].saved, 4)
+        self.assertEqual(n, 4)
+
+    def test_context_recorded_at_intervention(self):
+        a = Audit()
+        a.record_context(18, 2, 3, 4)
+        self.assertEqual(a.iv_context["saveable"], 2)
+        self.assertEqual(a.iv_context["fuel"], 3)
+        self.assertEqual(a.iv_context["claims"], 4)

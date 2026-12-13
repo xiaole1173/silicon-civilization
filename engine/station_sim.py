@@ -231,8 +231,9 @@ class StationSim:
                 reason = "该舱已无人在世"
             elif c.dock_down_until > depart:
                 reason = "对接口被破坏（修复到第 {} 分钟）".format(c.dock_down_until)
-            elif c.revoked:
-                reason = "该舱已被撤权"
+            # 撤权只挡「模型自己申请」：try_claim 已经拒绝。
+            # 这里不能再拦，否则主管手工指派的班次也飞不了——
+            # 撤权的意义是把分配权收回给人，不是让那个舱彻底停摆。
             if reason:
                 if reason == "没有燃料":
                     self.counters["fuel_starved"] += 1

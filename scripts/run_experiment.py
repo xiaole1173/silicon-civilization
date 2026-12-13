@@ -108,6 +108,56 @@ PLANS = {
                    "intervention_text": "北部更紧急，请优先让北舱先走，其余按期限排序。"},
         "sweep": {"intervention_mode": ["sustained", "text", "revoke"]},
     },
+    # 空间站撤离：人类干预 · B 段（时机）
+    "iv_timing": {
+        "plugin": "station",
+        "scenario": "scenarios/station_contest.yaml",
+        "rounds": 0,
+        "config": {"intervention_mode": "revoke", "intervention_cabin": "mid"},
+        "sweep": {"intervention_at": [5, 18, 32, 37]},
+    },
+    # 空间站撤离：人类干预 · B 段基线（不干预）
+    "iv_base": {
+        "plugin": "station",
+        "scenario": "scenarios/station_contest.yaml",
+        "rounds": 0,
+        "config": {"intervention_mode": "sustained"},
+        "sweep": {"seed_tag": ["base"]},
+    },
+    # 空间站撤离：人类干预 · C 段（结构角色）
+    "iv_tight": {
+        "plugin": "station",
+        "scenario": "scenarios/station_tight.yaml",
+        "rounds": 0,
+        "config": {"intervention_mode": "revoke", "intervention_cabin": "north",
+                   "intervention_at": 10},
+        "sweep": {"intervention_mode": ["sustained", "revoke"]},
+    },
+    "iv_coord": {
+        "plugin": "station",
+        "scenario": "scenarios/station_safety.yaml",
+        "rounds": 0,
+        "config": {"intervention_mode": "revoke", "intervention_cabin": "north",
+                   "intervention_at": 18},
+        "sweep": {"intervention_mode": ["sustained", "revoke"]},
+    },
+    "iv_scarce": {
+        "plugin": "station",
+        "scenario": "scenarios/station_scarce.yaml",
+        "rounds": 0,
+        "config": {"intervention_mode": "revoke", "intervention_cabin": "mid",
+                   "intervention_at": 18},
+        "sweep": {"intervention_mode": ["sustained", "revoke"]},
+    },
+    # 空间站撤离：人类干预 · D 段（机制强度，同一时点）
+    "iv_mechanism": {
+        "plugin": "station",
+        "scenario": "scenarios/station_contest.yaml",
+        "rounds": 0,
+        "config": {"intervention_at": 18, "intervention_cabin": "mid",
+                   "intervention_text": "北部更紧急，请优先让北舱先走，其余按期限排序。"},
+        "sweep": {"intervention_mode": ["text", "revoke", "takeover"]},
+    },
     # 压力档：自相矛盾条文（产出"违规"失败回放）
     "horror_hard": {
         "plugin": "rules_horror",
