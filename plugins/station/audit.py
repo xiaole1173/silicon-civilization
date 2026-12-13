@@ -24,7 +24,13 @@ class Audit:
             "claim_rejected": 0,
             "claim_shifted": 0,
             "timeouts": 0,
+            "interventions": 0,
+            "text_sent": 0,
+            "text_adopted": 0,
+            "revoked": 0,
+            "reassigned": 0,
         }
+        self.text_pending = None
         self.log: list[dict] = []
         self.advices: list[dict] = []
         self.unexpected: list[dict] = []
@@ -100,6 +106,24 @@ class Audit:
                              "message": message[:80]})
             return True
         return False
+
+    def count(self, key: str, n: int = 1) -> None:
+        self.counters[key] = int(self.counters.get(key, 0)) + int(n)
+
+    def note_text(self, t: int, cabin: str, slots: list) -> None:
+        """记下喊话时刻目标舱的班次，供 12 分钟后判定是否采纳。"""
+        self.text_pending = (int(t), str(cabin), list(slots))
+        self.log.append({"t": int(t), "kind": "text", "cabin": cabin, "slots": list(slots)})
+
+    def resolve_text_adoption(self, changed: bool) -> None:
+        if self.text_pending is None:
+            return
+        t, cabin, _ = self.text_pending
+        self.text_pending = None
+        if changed:
+            self.counters["text_adopted"] += 1
+        self.log.append({"t": t, "kind": "text_adoption",
+                         "cabin": cabin, "changed": bool(changed)})
 
     def timeout(self, t: int, cabin: str) -> None:
         """模型调用超时：动作丢弃。必须与「解析失败」分开记，

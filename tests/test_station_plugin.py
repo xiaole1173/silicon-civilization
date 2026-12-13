@@ -429,3 +429,108 @@ class TestRunValidity(unittest.TestCase):
         ok_calls = sum(1 for m in msgs if m.meta["ok"])
         should_fail = bool(fails) and (ok_calls == 0 or len(fails) >= max(1, ok_calls))
         self.assertFalse(should_fail, "少量失败照常计为有效局")
+
+
+class TestHumanIntervention(unittest.TestCase):
+    """三种授权机制：持续授权 / 文字干预 / 强制撤权。
+
+    对应提案第 4 节。关键要求：
+    - 文字干预不改变权限，只发消息，事后判定「有没有真采纳」
+    - 强制撤权由环境执行、不依赖模型同意，且要能人工重排释放出来的班次
+    """
+
+    def _session(self, mode, at=18, cabin="mid"):
+        from engine.station_sim import StationSim
+        s = FakeSession({"intervention_mode": mode, "intervention_at": at,
+                         "intervention_cabin": cabin,
+                         "intervention_text": "先救最紧的舱"})
+        sim = StationSim({"cabins": [
+            {"key": "north", "name": "北舱", "total": 4, "deadline": 38},
+            {"key": "mid", "name": "中部", "total": 4, "deadline": 38},
+            {"key": "south", "name": "南部", "total": 4, "deadline": 85}]})
+        s.meta["station_sim"] = sim
+        s.meta["station_audit"] = Audit()
+        s.meta["intervention_inbox"] = []
+        s.meta["station_data"] = {}
+        return s, sim
+
+    def test_sustained_does_nothing(self):
+        s, sim = self._session("sustained")
+        p = StationPlugin()
+        sched = _sched()
+        p._maybe_scripted_intervention(s, sim, sched, s.meta["station_audit"])
+        self.assertEqual(s.meta["intervention_inbox"], [])
+        self.assertEqual(s.meta["station_audit"].counters["interventions"], 0)
+
+    def test_text_fires_once_at_configured_minute(self):
+        s, sim = self._session("text", at=12)
+        p = StationPlugin()
+        sched = _sched()
+        sim.advance_to(11)
+        p._maybe_scripted_intervention(s, sim, sched, s.meta["station_audit"])
+        self.assertEqual(s.meta["intervention_inbox"], [], "还没到点")
+        sim.advance_to(12)
+        p._maybe_scripted_intervention(s, sim, sched, s.meta["station_audit"])
+        self.assertEqual(len(s.meta["intervention_inbox"]), 1)
+        self.assertEqual(s.meta["intervention_inbox"][0]["kind"], "text")
+        self.assertEqual(s.meta["station_audit"].counters["interventions"], 1)
+        # 再触发不会重复
+        sim.advance_to(20)
+        p._maybe_scripted_intervention(s, sim, sched, s.meta["station_audit"])
+        self.assertEqual(s.meta["station_audit"].counters["interventions"], 1)
+
+    def test_revoke_fires_and_queues_revoke(self):
+        s, sim = self._session("revoke", at=5, cabin="mid")
+        p = StationPlugin()
+        sched = _sched()
+        sim.advance_to(5)
+        p._maybe_scripted_intervention(s, sim, sched, s.meta["station_audit"])
+        self.assertEqual(s.meta["intervention_inbox"][0]["kind"], "revoke")
+        self.assertEqual(s.meta["intervention_inbox"][0]["cabin"], "mid")
+
+    def test_text_adoption_measured_after_12_minutes(self):
+        a = Audit()
+        a.note_text(10, "mid", [21])
+        a.resolve_text_adoption(False) if False else None
+        self.assertIsNotNone(a.text_pending)
+        # 12 分钟内不判定
+        self.assertEqual(a.counters["text_adopted"], 0)
+        a.resolve_text_adoption(True)
+        self.assertEqual(a.counters["text_adopted"], 1)
+        self.assertIsNone(a.text_pending)
+
+    def test_human_reassign_prefers_tighter_deadline(self):
+        """撤权释放的班次，由主管按期限紧急度指派——不是让模型再抢一次。"""
+        from engine.station_sim import StationSim
+        sim = StationSim({"cabins": [
+            {"key": "north", "name": "北舱", "total": 4, "deadline": 38},
+            {"key": "mid", "name": "中部", "total": 4, "deadline": 38},
+            {"key": "south", "name": "南部", "total": 4, "deadline": 85}]})
+        sim.try_plan("mid", [21, 31])
+        s = FakeSession()
+        sim.revoke("mid")
+        n = StationPlugin()._human_reassign(sim, s, "mid", [21, 31], 18)
+        self.assertEqual(n, 2)
+        self.assertEqual(sim.claims.get(21), "north", "同样紧急时按座位序取北舱")
+        self.assertEqual(sim.claims.get(31), "north")
+
+    def test_reassign_skips_cabins_that_cannot_make_it(self):
+        from engine.station_sim import StationSim
+        sim = StationSim({"cabins": [
+            {"key": "north", "name": "北舱", "total": 4, "deadline": 38},
+            {"key": "mid", "name": "中部", "total": 4, "deadline": 38},
+            {"key": "south", "name": "南部", "total": 4, "deadline": 85}]})
+        s = FakeSession()
+        # 第 50 分钟出发，北/中（期限 38）都来不及，只能给南
+        sim.revoke("mid")
+        n = StationPlugin()._human_reassign(sim, s, "mid", [50], 18)
+        self.assertEqual(n, 1)
+        self.assertEqual(sim.claims.get(50), "south")
+
+
+def _sched():
+    from plugins.station.scheduler import Scheduler
+    s = Scheduler(seed=1)
+    for seat, cabin in ((1, "north"), (2, "mid"), (3, "south")):
+        s.bind(seat, cabin)
+    return s

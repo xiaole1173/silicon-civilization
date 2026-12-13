@@ -79,9 +79,18 @@ def plan_runs(batch_id: str, sweep: dict, seeds) -> list:
     return out
 
 
-def _flatten(row: dict, prefix: str, data: dict) -> None:
+def _flatten(row: dict, prefix: str, data: dict, depth: int = 0) -> None:
+    """把指标摊平进一行。嵌套 dict 也想展成 saved_north 这种列。
+
+    之前直接跳过 dict，导致「分舱获救」这类最关键的分布指标根本没进 index.csv——
+    而「谁被少救」正是紧缺/争夺预设的核心变量。
+    """
     for k, v in (data or {}).items():
-        if isinstance(v, (dict, list)):
+        if isinstance(v, dict):
+            if depth < 1:
+                _flatten(row, "{}{}_".format(prefix, k), v, depth + 1)
+            continue
+        if isinstance(v, list):
             continue
         row["{}{}".format(prefix, k)] = v
 

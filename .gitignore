@@ -7,6 +7,9 @@ docs/_private/
 
 # ==== 对局日志 ====
 runs/
+
+# ==== 导出的原始资料包（含逐局日志，体积大，随用随导）====
+deliverables/
 *.live.jsonl
 
 # ==== Python ====
