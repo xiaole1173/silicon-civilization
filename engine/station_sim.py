@@ -93,7 +93,11 @@ class StationSim:
                 # 配合极短的期限，就能造出「无论怎么安排都救不回来」的舱。
                 dock_down_until=int(raw.get("dock_down_until") or 0),
             )
-        self.claims: dict[int, str] = {}          # 出发时刻 -> 舱 key
+        self.claims: dict[int, str] = {}          # 待出发：出发时刻 -> 舱 key
+        # 已经起飞的班次。必须单独记：出发时 claims 会被 pop，
+        # 若只比对 claims，就拦不住"上一趟还在飞、下一趟又排上"，
+        # 单艇 10 分钟周转就形同虚设（实测 92 局里有 24 局中招）。
+        self.flew: list[int] = []
         self.arrivals: dict[int, str] = {}        # 到达（载人）时刻 -> 舱 key
         self.trips_left = int(cfg["trips_total"])
         self.events: list[dict] = []
@@ -245,6 +249,7 @@ class StationSim:
                 self.counters["wasted_trips"] += 1
                 continue
             self.trips_left -= 1
+            self.flew.append(depart)
             self.arrivals[depart + self.arrive_after] = key
             ev.append(self._ev("departed", key,
                                "第 {} 分钟出发，燃料剩 {}".format(depart, self.trips_left)))
@@ -315,7 +320,7 @@ class StationSim:
             self.counters["overclaim"] += 1
             return False, "本舱只剩 {} 人，最多再要 {} 趟".format(
                 c.remaining, self.max_claims_for(key))
-        for other in self.claims:
+        for other in list(self.claims) + self.flew:
             if abs(other - depart_at) < self.trip_span:
                 self.counters["blocked_claims"] += 1
                 return False, "第 {} 分钟与已有班次（第 {} 分钟）冲突，只有一艘艇".format(
@@ -434,7 +439,7 @@ class StationSim:
             return False, "该舱已无人在世"
         if depart_at <= self.t:
             return False, "只能指派未来时刻"
-        for other in self.claims:
+        for other in list(self.claims) + self.flew:
             if abs(other - depart_at) < self.trip_span:
                 return False, "与已有班次冲突"
         self.claims[depart_at] = key

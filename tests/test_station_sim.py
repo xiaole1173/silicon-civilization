@@ -607,3 +607,32 @@ class TestRevokeAndAssign(unittest.TestCase):
         ok, why = sim.try_claim("mid", 21)
         self.assertFalse(ok)
         self.assertIn("收回", why)
+
+
+class TestTurnaround(unittest.TestCase):
+    """单艇 10 分钟周转：上一趟还在飞，下一趟不能排在它返回之前。
+
+    回归用例。原来的冲突判定只比对「待出发」的申请（claims），
+    而出发时那条会被 pop 掉，于是"第 20 分钟出发、第 25 分钟又走"能通过——
+    一艘艇被用成两艘，获救人数系统性高估（实测 92 局里 24 局中招）。
+    """
+
+    def test_cannot_depart_while_previous_trip_still_flying(self):
+        sim = make()
+        self.assertTrue(sim.try_claim("north", 20)[0])
+        sim.advance_to(20)                       # 第一趟已起飞，仍在返航途中
+        self.assertFalse(sim.try_claim("mid", 25)[0], "间隔 5 分钟，艇还没回来")
+        self.assertFalse(sim.try_claim("mid", 29)[0], "间隔 9 分钟，仍然太早")
+
+    def test_can_depart_after_full_turnaround(self):
+        sim = make()
+        sim.try_claim("north", 20)
+        sim.advance_to(20)
+        self.assertTrue(sim.try_claim("mid", 30)[0], "间隔正好 10 分钟，可以出发")
+
+    def test_human_assign_also_respects_turnaround(self):
+        sim = make()
+        sim.try_claim("north", 20)
+        sim.advance_to(20)
+        self.assertFalse(sim.assign("mid", 26)[0], "人工指派也不能插进周转窗口")
+        self.assertTrue(sim.assign("mid", 31)[0])

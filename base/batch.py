@@ -104,6 +104,9 @@ def _execute(plugin, spec, base_config: dict, seats, title: str,
     row = {"run_id": spec.run_id, "condition": condition_name(spec.condition),
            "seed": spec.seed, "communication": cfg.get("communication", "on")}
     try:
+        # seed 必须进配置：写进 run_id 和 CSV 只是标签，
+        # 调度器读的是配置里的 seed，之前漏了这一步，所有局都跑成 seed=1。
+        cfg["seed"] = spec.seed
         label = title or "{} · {} · s{}".format(plugin.name,
                                                 condition_name(spec.condition), spec.seed)
         session = runner_mod.create_session(spec.run_id, plugin, cfg, seats, label)

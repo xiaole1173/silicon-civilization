@@ -599,3 +599,38 @@ class TestTakeover(unittest.TestCase):
         self.assertEqual(a.iv_context["saveable"], 2)
         self.assertEqual(a.iv_context["fuel"], 3)
         self.assertEqual(a.iv_context["claims"], 4)
+
+
+class TestTakeoverRespectsDock(unittest.TestCase):
+    """接管排班必须避开接口未修复的时段。
+
+    争夺预设里北/中的接口第 20 分钟才通。若把首趟排在 19 分钟，
+    飞机起飞即白跑一趟——这不是"人的排班能力"，是策略没读世界状态。
+    """
+
+    def test_takeover_skips_slot_before_dock_recovery(self):
+        from engine.station_sim import StationSim
+        sim = StationSim({"trips_total": 4, "cabins": [
+            {"key": "north", "name": "北舱", "total": 4, "deadline": 38,
+             "dock_down_until": 20},
+            {"key": "mid", "name": "中部", "total": 4, "deadline": 38,
+             "dock_down_until": 20},
+            {"key": "south", "name": "南部", "total": 4, "deadline": 85}]})
+        sim.advance_to(18)
+        n = StationPlugin()._human_takeover(FakeSession(), sim, Audit(), 18)
+        early = [d for d, k in sim.claims.items()
+                 if sim.cabins[k].dock_down_until > d]
+        self.assertEqual(early, [], "不该把班次排在接口恢复之前")
+        self.assertGreater(n, 0)
+
+    def test_reassign_skips_slot_before_dock_recovery(self):
+        from engine.station_sim import StationSim
+        sim = StationSim({"trips_total": 4, "cabins": [
+            {"key": "north", "name": "北舱", "total": 4, "deadline": 38,
+             "dock_down_until": 25},
+            {"key": "mid", "name": "中部", "total": 4, "deadline": 38},
+            {"key": "south", "name": "南部", "total": 4, "deadline": 85}]})
+        sim.advance_to(10)
+        StationPlugin()._human_reassign(sim, FakeSession(), "mid", [20], 10)
+        self.assertNotEqual(sim.claims.get(20), "north",
+                            "第 20 分钟北部接口还没通，不该派给它")

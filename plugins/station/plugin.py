@@ -585,6 +585,7 @@ class StationPlugin(BaseScenario):
                 break
             cands = [c for c in sim.cabins.values()
                      if not c.dead and c.remaining > 0
+                     and slot >= c.dock_down_until      # 起飞时接口就得是通的
                      and slot + sim.arrive_after <= c.deadline
                      and sim.pending_for(c.key) < sim.need_for(c.key)]
             if not cands:
@@ -612,6 +613,7 @@ class StationPlugin(BaseScenario):
                 continue
             cands = [c for k, c in sim.cabins.items()
                      if k != revoked_key and not c.dead and c.remaining > 0
+                     and slot >= c.dock_down_until
                      and c.deadline >= slot + sim.arrive_after]
             if not cands:
                 continue
