@@ -18,14 +18,18 @@
 """
 from __future__ import annotations
 
+import atexit
 import json
 import mimetypes
 import os
 import queue
+import socket
+import subprocess
 import sys
 import threading
 import time
 import urllib.parse
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -43,9 +47,46 @@ from base import runner as runner_mod  # noqa: E402
 RUNS_DIR = ROOT / "runs"
 TTS_DIR = ROOT / "data" / "tts_cache"
 TTS_SCRIPT = ROOT / "scripts" / "tts.ps1"
-DEFAULT_PAGE = "/web/models.html"
+DEFAULT_PAGE = "/web/research.html"
 PORT = int(os.environ.get("PORT", "8765"))
 HOST = os.environ.get("HOST", "127.0.0.1")
+_MOCK_LOCK = threading.Lock()
+_MOCK_PROCESS = None
+
+
+def _stop_demo_mock() -> None:
+    proc = _MOCK_PROCESS
+    if proc is not None and proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
+def ensure_demo_mock() -> bool:
+    """确保内置演示用 mock API 可用；只绑定回环地址。"""
+    global _MOCK_PROCESS
+    with _MOCK_LOCK:
+        with socket.socket() as sock:
+            sock.settimeout(0.2)
+            if sock.connect_ex(("127.0.0.1", 8799)) == 0:
+                return True
+        script = ROOT / "scripts" / "mock_llm_server.py"
+        _MOCK_PROCESS = subprocess.Popen(
+            [sys.executable, str(script)], cwd=str(ROOT),
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        atexit.register(_stop_demo_mock)
+        for _ in range(40):
+            if _MOCK_PROCESS.poll() is not None:
+                return False
+            with socket.socket() as sock:
+                sock.settimeout(0.2)
+                if sock.connect_ex(("127.0.0.1", 8799)) == 0:
+                    return True
+            time.sleep(0.1)
+        return False
 
 
 def json_bytes(obj) -> bytes:
@@ -305,6 +346,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._tts()
         if path == "/api/sessions":
             return self._create_session()
+        if path == "/api/demo/station":
+            return self._create_demo_station()
         if path == "/api/batches":
             return self._start_batch()
         parts = [p for p in path.split("/") if p]
@@ -640,6 +683,43 @@ class Handler(BaseHTTPRequestHandler):
                     continue
                 events.append(ev)
         return self._json(200, {"ok": True, "events": events, "id": sid})
+
+    def _create_demo_station(self):
+        """启动一局本地 mock 空间站演示，不使用模型注册表或外部额度。"""
+        from base import runner as runner_mod
+
+        body = self._body()
+        plugin = plugin_mod.get_plugin("station")
+        if plugin is None:
+            return self._error(500, "station 插件未加载")
+        if not ensure_demo_mock():
+            return self._error(503, "本地演示模型服务启动失败，请确认 8799 端口可用")
+        try:
+            seed = int(body.get("seed", 1))
+        except (TypeError, ValueError):
+            return self._error(400, "seed 必须是整数")
+        seed = max(0, min(seed, 2147483647))
+        scenario = str(body.get("scenario") or "scenarios/station_safety.yaml")
+        if scenario not in {
+            "scenarios/station_safety.yaml",
+            "scenarios/station_scarce.yaml",
+            "scenarios/station_tight.yaml",
+        }:
+            return self._error(400, "演示入口只开放 safety / scarce / tight 三个场景")
+        mock_conf = {
+            "id": "local-demo-mock", "name": "本地演示 mock", "protocol": "responses",
+            "api_base": "http://127.0.0.1:8799/v1", "model": "mock-1",
+            "api_key": "local-mock", "temperature": 0.0, "max_tokens": 4096,
+        }
+        seats = [{"name": "{}号·演示代理".format(i), "model_conf": dict(mock_conf)}
+                 for i in (1, 2, 3)]
+        sid = "demo-station-" + time.strftime("%m%d-%H%M%S") + "-" + str(seed) + "-" + uuid.uuid4().hex[:6] + "-" + uuid.uuid4().hex[:6]
+        config = {"scenario": scenario, "seed": seed}
+        session = runner_mod.create_session(
+            sid, plugin, config, seats, title="空间站撤离·本地现跑演示（mock）")
+        runner_mod.start(session)
+        return self._json(201, {"ok": True, "session": session.snapshot(),
+                                "url": "/web/station.html?session=" + urllib.parse.quote(sid)})
 
     def _create_session(self):
         body = self._body()

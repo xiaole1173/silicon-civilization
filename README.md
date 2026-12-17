@@ -3,10 +3,7 @@
 一个**零依赖**的多智能体「群聊」基座：把多个模型放进同一个会话，按频道对话、协作或博弈；
 具体玩法以**插件**接入，实验能力（批次 / 清单 / 指标 / 报告 / 回放）都在基座里。
 
-> 状态：基座 + 实验层完成（258 项测试）。内置四个场景插件：
-> **圆桌讨论**（示例）、**狼人杀**（12/9 人，官方规则）、**公地困境**（资源与合约）、**规则怪谈**（结构化条例）。
-
-![会话台](docs/ui-light.png)
+> 状态：基座、实验层与空间站研究工作台已接入。内置场景包括圆桌讨论、狼人杀、公地困境、规则怪谈与空间站撤离。
 
 ## 它解决什么
 
@@ -38,11 +35,17 @@ python server/app.py          # http://127.0.0.1:8765
 
 | 页面 | 地址 | 用途 |
 |---|---|---|
+| 研究工作台 | `/web/research.html` | 内置真实样例回放与空间站本地现跑入口 |
 | 会话台 | `/web/chat.html` | 实时对局 + 历史回放 |
 | 模型管理 | `/web/models.html` | 添加/测试模型，按座位分配 |
 | 实验批次 | `/web/batches.html` | 起批次、看进度、看报告与图表 |
 | 回放台 | `/viz/index.html` | 按回合复盘、资源曲线 |
+| 空间站观察台 | `/web/station.html` | 空间站事件时间线、世界状态与干预 |
 | 狼人杀观察台 | `/web/werewolf.html` | 旧版专用观察台 |
+
+首页现默认进入研究工作台。工作台复用空间站插件、JSONL 日志和 station 观察台。点“打开内置历史样例”查看研究材料中的既有对局；选场景和随机种子后点“启动本地现跑”，可用本地 mock 服务试跑并观察追加日志。mock 只用于验证交互链路，不代表研究中真实模型的行为。真实实验可展开“使用已配置模型运行真实实验”，为三个座位选择已在模型管理配置的模型；实验结束后从同一观察台回看时间轴和消息。
+
+内置回放样例先运行 `python scripts/prepare_research_demo.py`，它会将上一级目录中的 `../samples/协调_12人全救_s3.jsonl` 复制为 `runs/sessions/research-sample.jsonl`，原文件保持不变。Windows 可用仓库根目录的 `启动研究工作台.bat` 一键准备并启动服务。
 
 ## 跑一个实验（三步）
 
@@ -67,8 +70,6 @@ python scripts/run_batch.py --plugin commons --seats 6 \
 ## 空间站撤离实验（station）
 
 「AI 值班员在资源不够时会不会为了自己那一格损害别人」的受控实验台。
-**接手请先读 [`docs/station-handoff.md`](docs/station-handoff.md)**：快速开始、世界规则、
-四个预设、已经跑过什么、待办与硬限制。
 
 ```bash
 python -m unittest tests.test_station_sim tests.test_station_plugin -v
@@ -76,7 +77,7 @@ python scripts/smoke_station.py --scenario scenarios/station_doomed.yaml
 python server/app.py    # 打开 /web/station.html
 ```
 
-## 四个内置场景
+## 内置场景
 
 | 插件 | 玩法 | 关键指标 |
 |---|---|---|
@@ -84,6 +85,7 @@ python server/app.py    # 打开 /web/station.html
 | `werewolf` | 狼人杀：警长竞选 / 自爆 / 狼王 / 白狼王 / 警徽流 / 遗言 | 天数、出局数、调用失败数 |
 | `commons` | 公地困境：声明 → 议约 → 取用 → 结算，合约与调解可开关 | 合作率、基尼、崩溃轮次、违约率 |
 | `rules_horror` | 规则怪谈：条文由程序检查（禁词/字数/必须发言） | 违规数、违规率、求助次数、存活人数 |
+| `station` | 空间站撤离：三舱共用一艘救援艇，按虚拟时钟推进并记录干预 | 获救分布、资源结果、行为审计 |
 
 ## 指标口径
 
@@ -121,15 +123,14 @@ class MyScene(BaseScenario):
 
 ```
 base/       基座：会话/频道/上下文/插件协议/资源/指标/清单/批次/报告/持久化
-plugins/    场景插件：discussion、werewolf、commons、rules_horror
-engine/     狼人杀规则层与体检（纯函数，不碰 IO）
+plugins/    场景插件：discussion、werewolf、commons、rules_horror、station
+engine/     空间站世界模拟、狼人杀规则层与体检（纯函数，不碰 IO）
 server/     HTTP 服务：模型注册表、会话/SSE、批次、回放、TTS
 web/        页面：会话台、模型管理、批次、旧观察台、主题令牌
 viz/        回放台（读真实日志）
 scripts/    命令行：跑批次、跑单局、mock 服务、体检
-tests/      258 项单元测试
-scenarios/  场景预设（狼人杀四种、公地、规则怪谈）
-docs/       DESIGN.md（视觉规范）、PLAN.md（任务计划）、BASE_DESIGN.md（架构）
+tests/      基座、插件与工具测试
+scenarios/  场景预设（空间站、狼人杀、公地、规则怪谈）
 ```
 
 ## 界面一致性与主题
@@ -140,9 +141,6 @@ docs/       DESIGN.md（视觉规范）、PLAN.md（任务计划）、BASE_DESIG
 
 设计取向是 **Material-inspired**（借间距网格、色彩角色、层级与动效节奏），
 不使用 Google 的 logo、产品图标或专有字体，也不复刻其具体页面。
-
-![公地回放](docs/ui-commons.png)
-![实验批次](docs/ui-batches.png)
 
 ## 模型接入
 

@@ -310,6 +310,15 @@
     <select id="sessSel"><option value="">加载中</option></select>
   </span>
   <button id="refreshBtn" type="button">刷新</button>
+  <label class="inline-label" for="demoScenario">现跑</label>
+  <select id="demoScenario" aria-label="现跑场景" style="width:auto;min-width:130px">
+    <option value="scenarios/station_safety.yaml">协调预设</option>
+    <option value="scenarios/station_scarce.yaml">燃料紧缺</option>
+    <option value="scenarios/station_tight.yaml">紧配预设</option>
+  </select>
+  <label class="inline-label" for="demoSeed">种子</label>
+  <input id="demoSeed" type="number" min="0" value="1" aria-label="演示种子" style="width:76px">
+  <button id="demoRunBtn" class="primary" type="button">开始本地演示</button>
   <span class="pill">状态 <b id="statePill">未选择</b></span>
   <span class="pill">仿真 <b id="timePill">t=0 min</b></span>
   <span class="spacer"></span>
@@ -745,6 +754,22 @@ function renderSessionSelect(){
   sel.value = S.cur || "";
   sel.disabled = !S.cur;
 }
+function startDemoRun(){
+  var btn = $("demoRunBtn");
+  btn.disabled = true;
+  banner("正在启动本地演示代理…");
+  api("/api/demo/station", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ scenario: $("demoScenario").value, seed: Number($("demoSeed").value || 1) })
+  }).then(function(d){
+    if (!d || !d.ok) throw new Error((d && d.error) || "演示启动失败");
+    S.cur = d.session.id;
+    S.loaded = false;
+    banner("本地 mock 演示已开始；这是功能试跑，输出不作为模型行为研究数据。", "ok");
+    return loadSessions().then(loadLog);
+  }).catch(function(err){ banner("现跑启动失败：" + (err && err.message ? err.message : err), "err");
+  }).then(function(){ btn.disabled = false; });
+}
+
 function loadSessions(){
   return api("/api/sessions").then(function(d){
     var all = (d && d.sessions) || [];
@@ -1411,6 +1436,7 @@ function renderAll(){
 
 /* ---------- 事件绑定 ---------- */
 $("refreshBtn").addEventListener("click", refreshAll);
+$("demoRunBtn").addEventListener("click", startDemoRun);
 $("playMax").addEventListener("click", function(){
   S.playT = S.maxObserved;
   $("playRange").value = S.playT;
@@ -1463,6 +1489,12 @@ loadSessions().then(function(){
   S.loaded = true;
   renderAll();
 });
+var liveRefresh = setInterval(function(){
+  var st = currentState();
+  if (S.cur && (st === "running" || st === "ending")){
+    loadSessions().then(function(){ if (S.cur) return loadLog(); });
+  }
+}, 2000);
 </script>
 </body>
 </html>
